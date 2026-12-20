@@ -409,10 +409,15 @@ fn monitor_loop(st: Arc<AppState>) {
         }
 
         // LibreHardwareMonitor background mode: relaunch it (task, no prompt) if it was closed
-        if cfg.hardware.lhm_background && last_lhm_check.elapsed().as_secs() >= 30 {
+        if cfg.hardware.lhm_background && last_lhm_check.elapsed().as_secs() >= 15 {
             last_lhm_check = Instant::now();
-            if !util::running_process_names().iter().any(|p| p == "librehardwaremonitor.exe") && sensors::lhm::task_exists() {
+            let running = util::running_process_names().iter().any(|p| p == "librehardwaremonitor.exe");
+            // LHM 0.9.6 bug: its window crashes with an error box after sleep / hardware changes;
+            // the task restarts it cleanly (StopExisting), without any prompt.
+            let crashed = running && sensors::lhm::error_dialog_open();
+            if (!running || crashed) && sensors::lhm::task_exists() {
                 match sensors::lhm::run_task() {
+                    Ok(()) if crashed => logger::info("hardware", "LibreHardwareMonitor affichait une erreur (bug connu de LHM) : redémarré"),
                     Ok(()) => logger::info("hardware", "LibreHardwareMonitor relancé en arrière-plan"),
                     Err(e) => logger::warn("hardware", format!("Relance de LibreHardwareMonitor impossible : {e}")),
                 }
@@ -643,6 +648,8 @@ struct LhmBackground {
     task: bool,
     running: bool,
     exe: String,
+    /// task made by an older version: cannot restart LHM after its known crash
+    outdated: bool,
 }
 
 #[tauri::command]
@@ -653,6 +660,7 @@ async fn lhm_background_status(st: Shared<'_>) -> Result<LhmBackground, String> 
         Ok(LhmBackground {
             enabled: c.lhm_background,
             task: sensors::lhm::task_exists(),
+            outdated: sensors::lhm::task_exists() && !sensors::lhm::task_restarts_existing(),
             running: util::running_process_names().iter().any(|p| p == "librehardwaremonitor.exe"),
             exe: c.lhm_path,
         })

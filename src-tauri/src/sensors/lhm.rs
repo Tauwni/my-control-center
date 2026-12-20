@@ -193,13 +193,76 @@ pub fn apply_options(s: &str, opts: &[(&str, &str)]) -> String {
 pub const TASK_NAME: &str = r"\MyControlCenter\LibreHardwareMonitor";
 
 /// Does the background task exist? (schtasks /Query works without admin)
+/// Older tasks (MY CONTROL CENTER 0.2.0) ignored a new start while LHM was running.
+pub fn task_restarts_existing() -> bool {
+    crate::util::run_hidden("schtasks.exe", &["/Query", "/TN", TASK_NAME, "/XML"]).map(|x| x.contains("StopExisting")).unwrap_or(false)
+}
+
 pub fn task_exists() -> bool {
     crate::util::run_hidden("schtasks.exe", &["/Query", "/TN", TASK_NAME]).is_ok()
 }
 
-/// Start LibreHardwareMonitor through the task: runs elevated, no prompt.
+/// Start LibreHardwareMonitor through the task: runs elevated, no prompt. The task replaces a
+/// running copy ("StopExisting"), which is how a crashed LHM gets restarted.
 pub fn run_task() -> Result<(), String> {
     crate::util::run_hidden("schtasks.exe", &["/Run", "/TN", TASK_NAME]).map(|_| ())
+}
+
+/// LibreHardwareMonitor 0.9.6 has a known bug (upstream issue #688): its sensor tree crashes
+/// with an "unhandled exception" window when hardware appears or disappears (sleep, drivers).
+/// True when that .NET error window ("Microsoft .NET Framework", button Continue) is open in an LHM process.
+pub fn error_dialog_open() -> bool {
+    error_dialog_in("LibreHardwareMonitor.exe")
+}
+
+/// Same check for any .NET WinForms program (also used by the tests).
+pub fn error_dialog_in(exe_name: &str) -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System};
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, EnumWindows, GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible};
+    let mut sys = System::new_with_specifics(RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing()));
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    let pids: Vec<u32> = sys.processes().iter().filter(|(_, p)| p.name().to_string_lossy().eq_ignore_ascii_case(exe_name)).map(|(pid, _)| pid.as_u32()).collect();
+    if pids.is_empty() {
+        return false;
+    }
+    struct Ctx {
+        pids: Vec<u32>,
+        found: bool,
+        buttons: u8,
+    }
+    fn text(h: HWND) -> String {
+        let mut buf = [0u16; 64];
+        let n = unsafe { InternalGetWindowText(h, &mut buf) };
+        String::from_utf16_lossy(&buf[..n.max(0) as usize]).replace('&', "").to_lowercase()
+    }
+    unsafe extern "system" fn child(h: HWND, l: LPARAM) -> windows::core::BOOL {
+        let ctx = &mut *(l.0 as *mut Ctx);
+        let t = text(h);
+        if t == "continuer" || t == "continue" {
+            ctx.buttons |= 1;
+        }
+        windows::core::BOOL(1)
+    }
+    unsafe extern "system" fn top(h: HWND, l: LPARAM) -> windows::core::BOOL {
+        let ctx = &mut *(l.0 as *mut Ctx);
+        let mut p = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut p));
+        // the .NET error box is titled "Microsoft .NET Framework" and has a Continue button
+        if ctx.pids.contains(&p) && IsWindowVisible(h).as_bool() && text(h).contains(".net framework") {
+            ctx.buttons = 0;
+            let _ = EnumChildWindows(Some(h), Some(child), l);
+            if ctx.buttons & 1 == 1 {
+                ctx.found = true;
+            }
+        }
+        windows::core::BOOL(1)
+    }
+    let mut ctx = Ctx { pids, found: false, buttons: 0 };
+    unsafe {
+        let _ = EnumWindows(Some(top), LPARAM(&mut ctx as *mut _ as isize));
+    }
+    ctx.found
 }
 
 /// PowerShell (run elevated once) creating the logon task: highest privileges, no time limit,
@@ -211,7 +274,7 @@ pub fn install_task_script(lhm_exe: &str, user: &str) -> String {
         "$a = New-ScheduledTaskAction -Execute {exe} -WorkingDirectory {dir}; \
          $t = New-ScheduledTaskTrigger -AtLogOn -User {user}; $t.Delay = 'PT15S'; \
          $p = New-ScheduledTaskPrincipal -UserId {user} -LogonType Interactive -RunLevel Highest; \
-         $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew; \
+         $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances StopExisting; \
          Register-ScheduledTask -TaskPath '\\MyControlCenter\\' -TaskName 'LibreHardwareMonitor' -Action $a -Trigger $t -Principal $p -Settings $s -Description 'Capteurs pour MY CONTROL CENTER' -Force | Out-Null; 'OK'",
         exe = q(lhm_exe),
         dir = q(&dir),

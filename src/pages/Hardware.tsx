@@ -13,7 +13,7 @@ export default function Hardware() {
   const [si] = useLoad(() => call<StaticInfo>("get_static_info"), []);
   const [filter, setFilter] = useState("");
   const [expert, setExpert] = useState(false);
-  const [bg, , , reloadBg] = useLoad(() => call<{ enabled: boolean; task: boolean; running: boolean; exe: string }>("lhm_background_status"), [], 15000);
+  const [bg, , , reloadBg] = useLoad(() => call<{ enabled: boolean; task: boolean; running: boolean; exe: string; outdated: boolean }>("lhm_background_status"), [], 15000);
 
   const groups = useMemo(() => {
     const m = new Map<string, NonNullable<typeof snap>["sensors"]>();
@@ -42,11 +42,14 @@ export default function Hardware() {
             <div className="font-medium">LibreHardwareMonitor en arrière-plan</div>
             <div className="text-xs text-muted">
               {bg?.task
-                ? `Activé : démarre caché avec Windows et se relance seul s'il est fermé.${bg.running ? "" : " (pas lancé pour l'instant)"}`
+                ? bg.outdated
+                  ? "Activé, mais à mettre à jour : la nouvelle version redémarre LibreHardwareMonitor tout seul quand sa fenêtre affiche une erreur (bug connu de LHM après une mise en veille)."
+                  : `Activé : démarre caché avec Windows, se relance seul s'il est fermé ou s'il affiche une erreur.${bg.running ? "" : " (pas lancé pour l'instant)"}`
                 : "Lit les températures et les ventilateurs. Une seule demande administrateur, puis il tourne caché, sans fenêtre."}
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {bg?.outdated && <Button kind="primary" busy={busy === "lhmup"} onClick={() => run("lhmup", () => call<string>("lhm_background_set", { enable: true }), () => "Tâche mise à jour").then(reloadBg)}>Mettre à jour</Button>}
             {!snap.lhm_ok && !bg?.task && <Button icon={<Play size={15} />} busy={busy === "lhm"} onClick={() => run("lhm", () => call<string>("lhm_start"))}>Lancer une fois</Button>}
             <Toggle checked={!!bg?.task} disabled={busy === "lhmbg" || !cfg?.hardware.lhm_path} onChange={(v) => run("lhmbg", () => call<string>("lhm_background_set", { enable: v }), (m) => String(m)).then(reloadBg)} label="En continu" />
           </div>

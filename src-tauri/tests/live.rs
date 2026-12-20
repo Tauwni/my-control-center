@@ -158,3 +158,15 @@ fn live_components() {
     println!("winget={}", mcc_lib::components::winget_available());
     for c in mcc_lib::components::list(&[]) { println!("{} installed={} {}", c.id, c.installed, c.path); }
 }
+
+#[test]
+#[ignore]
+fn live_lhm_dialog() {
+    println!("lhm_error_dialog={} task_restarts={}", mcc_lib::sensors::lhm::error_dialog_open(), mcc_lib::sensors::lhm::task_restarts_existing());
+}
+
+#[test]
+#[ignore]
+fn live_winforms_dialog() {
+    println!("powershell_error_dialog={}", mcc_lib::sensors::lhm::error_dialog_in("powershell.exe"));
+}

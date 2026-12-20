@@ -23,6 +23,39 @@ static HIDE_STATS: AtomicBool = AtomicBool::new(false);
 static HIDE_INPUT: AtomicBool = AtomicBool::new(false);
 static READY: AtomicBool = AtomicBool::new(false);
 
+fn start_time() -> std::time::Instant {
+    static T: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    *T.get_or_init(std::time::Instant::now)
+}
+
+/// Rainbow colour: `pos` in turns (0..1 = full circle), shifted with time (one turn / 4 s).
+fn hue(pos: f32) -> COLORREF {
+    let h = (pos + start_time().elapsed().as_secs_f32() / 4.0).rem_euclid(1.0) * 6.0;
+    let x = 1.0 - (h % 2.0 - 1.0).abs();
+    let (r, g, b) = match h as u32 {
+        0 => (1.0, x, 0.0),
+        1 => (x, 1.0, 0.0),
+        2 => (0.0, 1.0, x),
+        3 => (0.0, x, 1.0),
+        4 => (x, 0.0, 1.0),
+        _ => (1.0, 0.0, x),
+    };
+    let c = |v: f32| ((v * 225.0) as u32 + 30).min(255);
+    COLORREF(c(r) | (c(g) << 8) | (c(b) << 16))
+}
+
+/// Mix of two colours, t = 0 → a, 1 → b.
+fn blend(a: COLORREF, b: COLORREF, t: f32) -> COLORREF {
+    let t = t.clamp(0.0, 1.0);
+    let ch = |s: u32| {
+        let x = ((a.0 >> s) & 255) as f32;
+        let y = ((b.0 >> s) & 255) as f32;
+        ((x + (y - x) * t) as u32) << s
+    };
+    let c = ch(0) | ch(8) | ch(16);
+    COLORREF(if c == KEY.0 { 0x0002_0002 } else { c })
+}
+
 /// True once the overlay windows exist (used by the diagnostic report).
 pub fn ready() -> bool {
     READY.load(Ordering::Relaxed)
@@ -58,6 +91,8 @@ struct Cap {
     label: String,
     vk: u16,
     down: bool,
+    /// when the key was released (for the fading glow)
+    up_at: Option<std::time::Instant>,
 }
 
 #[derive(Default)]
@@ -187,7 +222,11 @@ unsafe fn dpi_scale() -> f32 {
     if d > 0 { d as f32 / 96.0 } else { 1.0 }
 }
 
-unsafe fn font(px: i32, bold: bool, smooth: bool) -> HFONT {
+unsafe fn font_named(px: i32, bold: bool, smooth: bool, family: &str) -> HFONT {
+    let allowed = ["Segoe UI", "Bahnschrift", "Consolas", "Arial Black", "Verdana", "Impact", "Trebuchet MS"];
+    let fam = if allowed.contains(&family) { family } else { "Segoe UI" };
+    let mut name = wide(fam);
+    name.push(0);
     CreateFontW(
         -px.max(6),
         0,
@@ -202,7 +241,7 @@ unsafe fn font(px: i32, bold: bool, smooth: bool) -> HFONT {
         CLIP_DEFAULT_PRECIS,
         if smooth { CLEARTYPE_QUALITY } else { NONANTIALIASED_QUALITY },
         0,
-        w!("Segoe UI"),
+        PCWSTR(name.as_ptr()),
     )
 }
 
@@ -267,8 +306,18 @@ unsafe fn tick() {
             for c in v.caps.iter_mut() {
                 let d = GetAsyncKeyState(c.vk as i32) as u16 & 0x8000 != 0;
                 if d != c.down {
+                    if !d {
+                        c.up_at = Some(std::time::Instant::now());
+                    }
                     c.down = d;
                     changed = true;
+                }
+                if let Some(t) = c.up_at {
+                    if t.elapsed().as_millis() as u32 <= icfg.fade_ms + 40 {
+                        changed = true; // glow still fading
+                    } else {
+                        c.up_at = None;
+                    }
                 }
             }
             if v.mouse != mouse {
@@ -277,6 +326,9 @@ unsafe fn tick() {
             }
             v.input_cfg = Some(icfg.clone());
         });
+        if icfg.rgb_mode == "wave" || (icfg.rgb_mode == "pressed" && V.with(|v| v.borrow().caps.iter().any(|c| c.down))) {
+            changed = true; // animated colours
+        }
         let shown = V.with(|v| v.borrow().input_shown);
         if changed || !shown || tick_n % 40 == 0 {
             let (w, h) = input_size(&icfg);
@@ -302,7 +354,7 @@ unsafe fn tick() {
         let lines = build_lines(&st, &ocfg, fps, vendor == "amd");
         let mem = CreateCompatibleDC(None);
         let scale = dpi_scale();
-        let f = font((ocfg.font_size.clamp(9, 40) as f32 * scale) as i32, true, ocfg.background);
+        let f = font_named((ocfg.font_size.clamp(9, 40) as f32 * scale) as i32, true, ocfg.background, &ocfg.font);
         let old = SelectObject(mem, f.into());
         let pad = (8.0 * scale) as i32;
         let gap = (10.0 * scale) as i32;
@@ -333,12 +385,16 @@ unsafe fn tick() {
         });
         place(stats_hwnd, &ocfg.position, ocfg.offset_x, ocfg.offset_y, w.max(20), h.max(10), ocfg.opacity);
         let _ = InvalidateRect(Some(stats_hwnd), None, false);
+    } else if show_stats && ocfg.rgb_mode != "off" {
+        // animated colours between two data refreshes
+        V.with(|v| v.borrow_mut().stats_cfg = Some(ocfg.clone()));
+        let _ = InvalidateRect(Some(stats_hwnd), None, false);
     } else if !show_stats && V.with(|v| v.borrow().stats_shown) {
         let _ = ShowWindow(stats_hwnd, SW_HIDE);
         V.with(|v| v.borrow_mut().stats_shown = false);
     }
 
-    let want = if show_input { 33 } else { 250 };
+    let want = if show_input || (show_stats && ocfg.rgb_mode != "off") { 33 } else { 250 };
     if want != interval {
         SetTimer(Some(stats_hwnd), 1, want, None);
         V.with(|v| v.borrow_mut().interval = want);
@@ -346,7 +402,10 @@ unsafe fn tick() {
 }
 
 fn cfg_key_i(c: &InputOverlayCfg) -> String {
-    format!("{}{}{}{}{}{}{}{}", c.position, c.offset_x, c.offset_y, c.scale, c.key_color, c.pressed_color, c.text_color, c.opacity)
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        c.position, c.offset_x, c.offset_y, c.scale, c.key_color, c.pressed_color, c.text_color, c.opacity, c.rgb_mode, c.outline, c.fade_ms, c.rounded, c.font
+    )
 }
 
 fn build_lines(st: &AppState, c: &OverlayCfg, fps: Option<i32>, amd: bool) -> Vec<Line> {
@@ -423,19 +482,33 @@ unsafe fn paint_stats(v: &View, dc: HDC, rc: RECT) {
     let Some(c) = &v.stats_cfg else { return };
     fill(dc, rc, KEY);
     let scale = dpi_scale();
+    let radius = (10.0 * scale) as i32;
     if c.background {
-        fill_round(dc, rc, (10.0 * scale) as i32, COLORREF(0x0021_1711));
+        fill_round(dc, rc, radius, COLORREF(0x0021_1711));
+        if c.border {
+            let col = if c.rgb_mode != "off" { hue(0.0) } else { rgb(&c.label_color, 0x005C_3BFF) };
+            let pen = CreatePen(PS_SOLID, (2.0 * scale).max(2.0) as i32, col);
+            let op = SelectObject(dc, pen.into());
+            let ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+            let _ = RoundRect(dc, rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1, radius, radius);
+            SelectObject(dc, ob);
+            SelectObject(dc, op);
+            let _ = DeleteObject(pen.into());
+        }
     }
-    let f = font((c.font_size.clamp(9, 40) as f32 * scale) as i32, true, c.background);
+    let f = font_named((c.font_size.clamp(9, 40) as f32 * scale) as i32, true, c.background, &c.font);
     let old = SelectObject(dc, f.into());
     SetBkMode(dc, TRANSPARENT);
     let pad = (8.0 * scale) as i32;
     let gap = (10.0 * scale) as i32;
     let label_c = rgb(&c.label_color, 0x005C_3BFF);
     let value_c = rgb(&c.color, 0x00FF_FFFF);
-    let alert_c = |a: u8| match a {
+    let n = v.lines.len().max(1) as f32;
+    let label_at = |i: usize| if c.rgb_mode != "off" { hue(i as f32 / n * 0.5) } else { label_c };
+    let alert_c = |a: u8, i: usize| match a {
         2 => COLORREF(0x0044_44EF),
         1 => COLORREF(0x000B_9EF5),
+        _ if c.rgb_mode == "all" => hue(i as f32 / n * 0.5 + 0.08),
         _ => value_c,
     };
     // without background: dark outline so the text stays readable on any image
@@ -451,30 +524,30 @@ unsafe fn paint_stats(v: &View, dc: HDC, rc: RECT) {
         let _ = TextOutW(dc, x, y, &wv);
     };
     let sep = text_size(dc, "  ").cx;
-    let values = |l: &Line, mut x: i32, y: i32| {
+    let values = |l: &Line, li: usize, mut x: i32, y: i32| {
         for (i, (t, a)) in l.parts.iter().enumerate() {
             if i > 0 {
                 x += sep;
             }
-            outlined(t, x, y, alert_c(*a));
+            outlined(t, x, y, alert_c(*a, li));
             x += text_size(dc, t).cx;
         }
         x
     };
     if c.layout == "horizontal" {
         let mut x = pad;
-        for l in &v.lines {
-            outlined(&l.label, x, pad, label_c);
+        for (i, l) in v.lines.iter().enumerate() {
+            outlined(&l.label, x, pad, label_at(i));
             x += text_size(dc, &l.label).cx + gap / 2;
-            x = values(l, x, pad) + gap;
+            x = values(l, i, x, pad) + gap;
         }
     } else {
         let lw = v.lines.iter().map(|l| text_size(dc, &l.label).cx).max().unwrap_or(0);
         let lh = text_size(dc, "Ag").cy;
         for (i, l) in v.lines.iter().enumerate() {
             let y = pad + i as i32 * lh;
-            outlined(&l.label, pad, y, label_c);
-            values(l, pad + lw + gap, y);
+            outlined(&l.label, pad, y, label_at(i));
+            values(l, i, pad + lw + gap, y);
         }
     }
     SelectObject(dc, old);
@@ -514,9 +587,48 @@ unsafe fn paint_input(v: &View, dc: HDC, rc: RECT) {
     let on_c = rgb(&c.pressed_color, 0x005C_3BFF);
     let text_c = rgb(&c.text_color, 0x00FF_FFFF);
     let m = (u * 0.06).max(2.0);
-    let radius = (u * 0.22) as i32;
-    let big = font((u * 0.34) as i32, true, true);
-    let small = font((u * 0.24) as i32, true, true);
+    let radius = if c.rounded { (u * 0.22) as i32 } else { 2 };
+    let big = font_named((u * 0.34) as i32, true, true, &c.font);
+    let small = font_named((u * 0.24) as i32, true, true, &c.font);
+    let kw = v.kb_w.max(1.0);
+    // colour of a key from its state and position (x in key units)
+    let key_fill = |down: bool, up_at: Option<std::time::Instant>, x: f32| -> Option<COLORREF> {
+        let pos = x / (kw + 3.0);
+        let on = match c.rgb_mode.as_str() {
+            "pressed" | "wave" => hue(pos),
+            _ => on_c,
+        };
+        let idle = if c.rgb_mode == "wave" { blend(key_c, hue(pos), 0.45) } else { key_c };
+        if down {
+            return Some(if c.rgb_mode == "wave" { blend(on, COLORREF(0x00FF_FFFF), 0.35) } else { on });
+        }
+        if let (Some(t), true) = (up_at, c.fade_ms > 0) {
+            let k = t.elapsed().as_millis() as f32 / c.fade_ms as f32;
+            if k < 1.0 {
+                return Some(blend(on, idle, k));
+            }
+        }
+        if c.outline { None } else { Some(idle) }
+    };
+    let outline_c = |x: f32| if c.rgb_mode == "wave" { hue(x / (kw + 3.0)) } else if c.outline { on_c } else { key_c };
+    let stroke = |r: RECT, rad: i32, col: COLORREF| {
+        let pen = CreatePen(PS_SOLID, (u * 0.05).max(1.5) as i32, col);
+        let op = SelectObject(dc, pen.into());
+        let ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        let _ = RoundRect(dc, r.left, r.top, r.right, r.bottom, rad, rad);
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+        let _ = DeleteObject(pen.into());
+    };
+    let paint_part = |r: RECT, rad: i32, down: bool, up_at: Option<std::time::Instant>, x: f32| -> Option<COLORREF> {
+        let f = key_fill(down, up_at, x);
+        match f {
+            Some(col) => fill_round(dc, r, rad, col),
+            None => stroke(r, rad, outline_c(x)),
+        }
+        f
+    };
+    let lum = |c: COLORREF| (c.0 & 255) as f32 * 0.3 + ((c.0 >> 8) & 255) as f32 * 0.59 + ((c.0 >> 16) & 255) as f32 * 0.11;
     let old = SelectObject(dc, big.into());
     SetTextColor(dc, text_c);
     if c.show_keyboard {
@@ -527,7 +639,13 @@ unsafe fn paint_input(v: &View, dc: HDC, rc: RECT) {
                 right: (pad + (k.x + k.w) * u - m) as i32,
                 bottom: (pad + (k.y + k.h) * u - m) as i32,
             };
-            fill_round(dc, r, radius, if k.down { on_c } else { key_c });
+            let fillc = paint_part(r, radius, k.down, k.up_at, k.x);
+            // keep the label readable on a pressed key of a similar colour
+            let tc = match fillc {
+                Some(fc) if (lum(fc) - lum(text_c)).abs() < 90.0 => if lum(fc) > 128.0 { COLORREF(0x0010_1010) } else { COLORREF(0x00FF_FFFF) },
+                _ => text_c,
+            };
+            SetTextColor(dc, tc);
             if !k.label.is_empty() {
                 let fits = text_size(dc, &k.label).cx <= r.right - r.left - 4;
                 if !fits {
@@ -544,22 +662,31 @@ unsafe fn paint_input(v: &View, dc: HDC, rc: RECT) {
         let x0 = pad + if c.show_keyboard { v.kb_w * u + 0.4 * u } else { 0.0 };
         let (mw, mh) = (2.4 * u, 3.6 * u);
         let body = RECT { left: (x0 + 0.2 * u) as i32, top: pad as i32, right: (x0 + mw) as i32, bottom: (pad + mh) as i32 };
-        fill_round(dc, body, (u * 1.0) as i32, key_c);
+        let mx = v.kb_w + 1.5;
+        if c.outline {
+            stroke(body, (u * 1.0) as i32, outline_c(mx));
+        } else {
+            fill_round(dc, body, (u * 1.0) as i32, if c.rgb_mode == "wave" { blend(key_c, hue(mx / (kw + 3.0)), 0.45) } else { key_c });
+        }
         let mid = (body.left + body.right) / 2;
         let top_h = (mh * 0.42) as i32;
         let half = |left: i32, right: i32, on: bool| {
             let r = RECT { left: left + m as i32, top: body.top + m as i32, right: right - m as i32, bottom: body.top + top_h };
-            fill_round(dc, r, (u * 0.6) as i32, if on { on_c } else { COLORREF(lighten(key_c.0)) });
+            match key_fill(on, None, mx) {
+                Some(col) if on => fill_round(dc, r, (u * 0.6) as i32, col),
+                Some(col) => fill_round(dc, r, (u * 0.6) as i32, COLORREF(lighten(lighten(col.0)))),
+                None => stroke(r, (u * 0.6) as i32, outline_c(mx)),
+            }
         };
         half(body.left, mid, v.mouse[0]);
         half(mid, body.right, v.mouse[1]);
         let wheel = RECT { left: mid - (u * 0.14) as i32, top: body.top + (u * 0.35) as i32, right: mid + (u * 0.14) as i32, bottom: body.top + (u * 1.0) as i32 };
-        fill_round(dc, wheel, (u * 0.2) as i32, if v.mouse[2] { on_c } else { key_c });
+        let _ = paint_part(wheel, (u * 0.2) as i32, v.mouse[2], None, mx);
         // side buttons (X1 back, X2 forward)
         for (i, on) in [(1, v.mouse[4]), (0, v.mouse[3])] {
             let y = body.top + top_h + (u * 0.25) as i32 + i * (u * 0.55) as i32;
             let r = RECT { left: (x0) as i32, top: y, right: (x0 + 0.32 * u) as i32, bottom: y + (u * 0.45) as i32 };
-            fill_round(dc, r, (u * 0.15) as i32, if on { on_c } else { key_c });
+            let _ = paint_part(r, (u * 0.15) as i32, on, None, mx);
         }
     }
     SelectObject(dc, old);
@@ -607,14 +734,14 @@ impl Builder {
         for (k, w) in keys {
             match *k {
                 K::Gap => {}
-                K::Sc(sc) => self.caps.push(Cap { x, y, w: *w, h: 1.0, label: sc_label(sc), vk: sc_vk(sc), down: false }),
-                K::Vk(vk, l) => self.caps.push(Cap { x, y, w: *w, h: 1.0, label: l.into(), vk: vk.0, down: false }),
+                K::Sc(sc) => self.caps.push(Cap { x, y, w: *w, h: 1.0, label: sc_label(sc), vk: sc_vk(sc), down: false, up_at: None }),
+                K::Vk(vk, l) => self.caps.push(Cap { x, y, w: *w, h: 1.0, label: l.into(), vk: vk.0, down: false, up_at: None }),
             }
             x += w;
         }
     }
     fn tall(&mut self, x: f32, y: f32, w: f32, vk: VIRTUAL_KEY, label: &str) {
-        self.caps.push(Cap { x, y, w, h: 2.0, label: label.into(), vk: vk.0, down: false });
+        self.caps.push(Cap { x, y, w, h: 2.0, label: label.into(), vk: vk.0, down: false, up_at: None });
     }
 }
 

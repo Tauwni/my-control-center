@@ -49,6 +49,14 @@ pub struct OverlayCfg {
     pub items: Vec<String>,
     /// colour values that pass a threshold (temperatures, load)
     pub alert_colors: bool,
+    /// font family: "Segoe UI", "Bahnschrift", "Consolas", "Arial Black"…
+    pub font: String,
+    /// animated rainbow: off, labels, all
+    pub rgb_mode: String,
+    /// coloured frame around the background
+    pub border: bool,
+    /// preset chosen in the theme gallery ("custom" once edited)
+    pub theme: String,
 }
 impl Default for OverlayCfg {
     fn default() -> Self {
@@ -66,6 +74,10 @@ impl Default for OverlayCfg {
             layout: "vertical".into(),
             items: ["fps", "gpu_load", "gpu_temp", "cpu_load", "cpu_temp", "vram"].iter().map(|s| s.to_string()).collect(),
             alert_colors: true,
+            font: "Segoe UI".into(),
+            rgb_mode: "off".into(),
+            border: false,
+            theme: "gaming".into(),
         }
     }
 }
@@ -90,6 +102,15 @@ pub struct InputOverlayCfg {
     pub pressed_color: String,
     pub text_color: String,
     pub opacity: u8,
+    /// animated rainbow: off, pressed (pressed keys), wave (whole keyboard)
+    pub rgb_mode: String,
+    /// keys drawn as outlines, filled only when pressed
+    pub outline: bool,
+    /// glow that fades after a key is released (0 = none)
+    pub fade_ms: u32,
+    pub rounded: bool,
+    pub font: String,
+    pub theme: String,
 }
 impl Default for InputOverlayCfg {
     fn default() -> Self {
@@ -107,6 +128,12 @@ impl Default for InputOverlayCfg {
             pressed_color: "#FF3B5C".into(),
             text_color: "#FFFFFF".into(),
             opacity: 85,
+            rgb_mode: "off".into(),
+            outline: false,
+            fade_ms: 0,
+            rounded: true,
+            font: "Segoe UI".into(),
+            theme: "dark".into(),
         }
     }
 }

@@ -96,3 +96,4 @@ input[type="color"] {
 @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
 
 .selectable { user-select: text; }
+@keyframes mcc-rgb { from { background-position: 0% 0; } to { background-position: 200% 0; } }

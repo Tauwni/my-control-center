@@ -64,10 +64,12 @@ export interface AppConfig {
 export interface OverlayCfg {
   enabled: boolean; only_in_game: boolean; position: string; offset_x: number; offset_y: number; color: string; label_color: string;
   background: boolean; opacity: number; font_size: number; layout: string; items: string[]; alert_colors: boolean;
+  font: string; rgb_mode: string; border: boolean; theme: string;
 }
 export interface InputOverlayCfg {
   enabled: boolean; layout: string; iso: boolean; show_keyboard: boolean; show_mouse: boolean; position: string; offset_x: number; offset_y: number;
   scale: number; key_color: string; pressed_color: string; text_color: string; opacity: number;
+  rgb_mode: string; outline: boolean; fade_ms: number; rounded: boolean; font: string; theme: string;
 }
 
 export interface RgbMode { index: number; name: string; flags: number; speed_min: number; speed_max: number; brightness_min: number; brightness_max: number; colors_min: number; colors_max: number; speed: number; brightness: number; color_mode: number; colors: { r: number; g: number; b: number }[] }

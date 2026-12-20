@@ -1,5 +1,6 @@
 // Gaming Hub > Overlay: in-game statistics and keyboard / mouse display (native windows, see overlay.rs).
-import { Keyboard, Monitor, MousePointer2 } from "lucide-react";
+import { Keyboard, Monitor, MousePointer2, Palette } from "lucide-react";
+import { INPUT_THEMES, InputPreview, STATS_THEMES, StatsPreview } from "../components/OverlayThemes";
 import { Card, Field, Slider, Toggle } from "../components/ui";
 import type { AppConfig, InputOverlayCfg, OverlayCfg } from "../lib/api";
 import { useConfig, useGpuVendor } from "../lib/store";
@@ -48,8 +49,10 @@ export default function OverlaySettings() {
   if (!cfg) return null;
   const o = cfg.overlay;
   const io = cfg.input_overlay;
-  const setO = (fn: (o: OverlayCfg) => void) => update((d: AppConfig) => fn(d.overlay));
-  const setI = (fn: (o: InputOverlayCfg) => void) => update((d: AppConfig) => fn(d.input_overlay));
+  // any manual change turns the theme into "Personnalisé"; enabling / disabling keeps it
+  const setO = (fn: (o: OverlayCfg) => void, keep = false) => update((d: AppConfig) => { fn(d.overlay); if (!keep) d.overlay.theme = "custom"; });
+  const setI = (fn: (o: InputOverlayCfg) => void, keep = false) => update((d: AppConfig) => { fn(d.input_overlay); if (!keep) d.input_overlay.theme = "custom"; });
+  const FONTS = ["Segoe UI", "Bahnschrift", "Consolas", "Verdana", "Arial Black", "Impact", "Trebuchet MS"];
   const toggleItem = (id: string) =>
     setO((x) => {
       x.items = x.items.includes(id) ? x.items.filter((i) => i !== id) : ITEMS.map((i) => i.id).filter((i) => i === id || x.items.includes(i));
@@ -61,7 +64,12 @@ export default function OverlaySettings() {
         Fenêtres Windows natives dessinées par MY CONTROL CENTER : rien n'est injecté dans les jeux (aucun risque avec les anti-triche), les clics passent à travers, mémoire utilisée quasi nulle (quelques centaines de Ko). Visible dans les jeux en <b className="text-fg">plein écran fenêtré / sans bordure</b> ; un jeu en plein écran exclusif le cache, comme tous les overlays externes. Raccourcis : <b className="text-fg">Ctrl+Maj+F10</b> affiche / masque les statistiques, <b className="text-fg">Ctrl+Maj+F11</b> le clavier.
       </div>
 
-      <Card title="Overlay de statistiques" icon={<Monitor size={16} />} actions={<Toggle checked={o.enabled} onChange={(v) => setO((x) => { x.enabled = v; })} />}>
+      <Card title="Overlay de statistiques" icon={<Monitor size={16} />} actions={<Toggle checked={o.enabled} onChange={(v) => setO((x) => { x.enabled = v; }, true)} />}>
+        <Gallery
+          current={o.theme}
+          items={STATS_THEMES.map((t) => ({ id: t.id, label: t.label, hint: t.hint, preview: <StatsPreview c={{ ...o, ...t.set }} /> }))}
+          onPick={(id) => { const t = STATS_THEMES.find((x) => x.id === id)!; setO((x) => { Object.assign(x, t.set); x.theme = id; }, true); }}
+        />
         <div className="grid gap-5 lg:grid-cols-2">
           <div>
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Valeurs affichées (dans l'ordre)</div>
@@ -80,6 +88,7 @@ export default function OverlaySettings() {
               <Toggle checked={o.only_in_game} onChange={(v) => setO((x) => { x.only_in_game = v; })} label="Seulement pendant un jeu (détecté par le Gaming Hub ou PS Remote Play)" />
               <Toggle checked={o.alert_colors} onChange={(v) => setO((x) => { x.alert_colors = v; })} label="Couleur d'alerte quand une température est élevée" />
               <Toggle checked={o.background} onChange={(v) => setO((x) => { x.background = v; })} label="Fond sombre (sinon texte détouré)" />
+              <Toggle checked={o.border} onChange={(v) => setO((x) => { x.border = v; })} label="Cadre coloré autour du fond" />
             </div>
           </div>
           <div className="space-y-4">
@@ -101,6 +110,16 @@ export default function OverlaySettings() {
             <div className="flex flex-wrap gap-5">
               <Field label="Valeurs"><Color value={o.color} onChange={(v) => setO((x) => { x.color = v; })} /></Field>
               <Field label="Libellés"><Color value={o.label_color} onChange={(v) => setO((x) => { x.label_color = v; })} /></Field>
+              <Field label="Police">
+                <select value={o.font} onChange={(e) => setO((x) => { x.font = e.target.value; })}>{FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select>
+              </Field>
+              <Field label="Effet RGB">
+                <select value={o.rgb_mode} onChange={(e) => setO((x) => { x.rgb_mode = e.target.value; })}>
+                  <option value="off">Aucun</option>
+                  <option value="labels">Libellés arc-en-ciel</option>
+                  <option value="all">Tout en arc-en-ciel</option>
+                </select>
+              </Field>
             </div>
             <Slider label="Taille du texte" value={o.font_size} min={10} max={32} unit=" px" onChange={(v) => setO((x) => { x.font_size = v; })} />
             <Slider label="Opacité" value={o.opacity} min={20} max={100} unit=" %" onChange={(v) => setO((x) => { x.opacity = v; })} />
@@ -108,8 +127,13 @@ export default function OverlaySettings() {
         </div>
       </Card>
 
-      <Card title="Overlay clavier / souris" icon={<Keyboard size={16} />} actions={<Toggle checked={io.enabled} onChange={(v) => setI((x) => { x.enabled = v; })} />}>
+      <Card title="Overlay clavier / souris" icon={<Keyboard size={16} />} actions={<Toggle checked={io.enabled} onChange={(v) => setI((x) => { x.enabled = v; }, true)} />}>
         <p className="mb-4 text-xs text-muted">Pour les streams et tutos : les touches s'allument quand vous appuyez. Les touches sont seulement lues pour l'affichage : rien n'est enregistré ni envoyé.</p>
+        <Gallery
+          current={io.theme}
+          items={INPUT_THEMES.map((t) => ({ id: t.id, label: t.label, hint: t.hint, preview: <InputPreview c={{ ...io, ...t.set }} /> }))}
+          onPick={(id) => { const t = INPUT_THEMES.find((x) => x.id === id)!; setI((x) => { Object.assign(x, t.set); x.theme = id; }, true); }}
+        />
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-4">
             <Field label="Clavier">
@@ -149,12 +173,46 @@ export default function OverlaySettings() {
               <Field label="Touches"><Color value={io.key_color} onChange={(v) => setI((x) => { x.key_color = v; })} /></Field>
               <Field label="Touche appuyée"><Color value={io.pressed_color} onChange={(v) => setI((x) => { x.pressed_color = v; })} /></Field>
               <Field label="Texte"><Color value={io.text_color} onChange={(v) => setI((x) => { x.text_color = v; })} /></Field>
+              <Field label="Police">
+                <select value={io.font} onChange={(e) => setI((x) => { x.font = e.target.value; })}>{FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select>
+              </Field>
+              <Field label="Effet RGB">
+                <select value={io.rgb_mode} onChange={(e) => setI((x) => { x.rgb_mode = e.target.value; })}>
+                  <option value="off">Aucun</option>
+                  <option value="pressed">Touches appuyées en couleur</option>
+                  <option value="wave">Vague sur tout le clavier</option>
+                </select>
+              </Field>
             </div>
+            <div className="space-y-2">
+              <Toggle checked={io.outline} onChange={(v) => setI((x) => { x.outline = v; })} label="Touches en contour (remplies seulement à l'appui)" />
+              <Toggle checked={io.rounded} onChange={(v) => setI((x) => { x.rounded = v; })} label="Coins arrondis" />
+            </div>
+            <Slider label="Traînée après relâchement" value={io.fade_ms} min={0} max={1000} step={50} unit=" ms" onChange={(v) => setI((x) => { x.fade_ms = v; })} />
             <Slider label="Taille" value={io.scale} min={50} max={200} unit=" %" onChange={(v) => setI((x) => { x.scale = v; })} />
             <Slider label="Opacité" value={io.opacity} min={20} max={100} unit=" %" onChange={(v) => setI((x) => { x.opacity = v; })} />
           </div>
         </div>
       </Card>
+    </div>
+  );
+}
+
+function Gallery({ items, current, onPick }: { items: { id: string; label: string; hint: string; preview: React.ReactNode }[]; current: string; onPick: (id: string) => void }) {
+  return (
+    <div className="mb-5">
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+        <Palette size={12} />Thèmes {current === "custom" && <span className="normal-case tracking-normal">· personnalisé</span>}
+      </div>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+        {items.map((t) => (
+          <button key={t.id} onClick={() => onPick(t.id)} title={t.hint} className={`rounded-xl border p-1.5 text-left transition ${current === t.id ? "border-primary bg-primary/10" : "border-line hover:border-white/30"}`}>
+            {t.preview}
+            <div className="px-1 pt-1.5 text-sm font-medium">{t.label}</div>
+            <div className="truncate px-1 text-[11px] text-muted">{t.hint}</div>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -9,10 +9,12 @@ pub mod components;
 pub mod config;
 pub mod nvml;
 pub mod crash;
+pub mod diagnostics;
 pub mod cooling;
 pub mod games;
 pub mod logger;
 pub mod openrgb;
+pub mod overlay;
 pub mod playstation;
 pub mod remoteplay;
 pub mod rgb;
@@ -1254,6 +1256,44 @@ async fn game_detail(st: Shared<'_>, id: String) -> Result<stats::GameDetail, St
     blocking(move || st.with_db(|c| stats::game_detail(c, &id))).await
 }
 
+#[tauri::command]
+async fn diag_report(app: AppHandle, st: Shared<'_>) -> Result<diagnostics::Report, String> {
+    let st = st.inner().clone();
+    let v = app.package_info().version.to_string();
+    blocking(move || Ok(diagnostics::collect(&st, &v))).await
+}
+
+/// Opens the pre-filled GitHub issue in the browser: the user reads it and submits it themselves.
+#[tauri::command]
+async fn diag_open_issue(report: diagnostics::Report, comment: String) -> Result<(), String> {
+    util::shell_open(&diagnostics::issue_url(&report, &comment))
+}
+
+#[tauri::command]
+fn diag_issue_text(report: diagnostics::Report, comment: String) -> String {
+    format!("{}\n\n{}", diagnostics::issue_title(&report), diagnostics::issue_body(&report, &comment))
+}
+
+#[tauri::command]
+fn dev_mode() -> bool {
+    diagnostics::dev_mode()
+}
+
+#[tauri::command]
+async fn dev_reports() -> Result<Vec<diagnostics::Received>, String> {
+    if !diagnostics::dev_mode() {
+        return Err("Mode développeur non activé sur ce PC".into());
+    }
+    blocking(diagnostics::fetch_reports).await
+}
+
+#[tauri::command]
+async fn games_overview(st: Shared<'_>, days: i64) -> Result<stats::GamesOverview, String> {
+    let st = st.inner().clone();
+    let since = util::now_ms() - days.clamp(1, 3650) * 86_400_000;
+    blocking(move || st.with_db(|c| stats::games_overview(c, since))).await
+}
+
 /// Crashes of this game over the last `days` days (Windows logs) + advice.
 #[tauri::command]
 async fn game_crash_analysis(st: Shared<'_>, id: String, days: i64) -> Result<crash::Analysis, String> {
@@ -1689,6 +1729,7 @@ pub fn run() {
             });
             let s2 = state.clone();
             std::thread::spawn(move || monitor_loop(s2));
+            overlay::start(state.clone());
             if std::env::args().any(|a| a == "--minimized") {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.minimize();
@@ -1703,7 +1744,7 @@ pub fn run() {
             rgbsoft_status, rgbsoft_stop, rgbsoft_restart, lhm_background_status, lhm_background_set, rgb_restore_original,
             cooling_status, cooling_switch, cooling_apply_profile, cooling_restore_safe,
             games_list, games_extra, game_launch, game_update, game_add_manual, game_remove_manual,
-            amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
+            amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, games_overview, diag_report, diag_open_issue, diag_issue_text, dev_mode, dev_reports, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
             wp_status, wp_control, wp_open, wp_profile,
             win_info, win_set, win_action,
             ps_status, ps_discover, ps_ping, rp_launch, rp_window, rp_profiles, rp_apply_profile, rp_run_test, rp_tests,

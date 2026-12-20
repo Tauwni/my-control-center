@@ -1,0 +1,131 @@
+// Gaming Hub > Performances: play time, per-game FPS and temperatures, and settings advice
+// computed from what was measured on this PC (no generic database).
+import { useState } from "react";
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { AlertOctagon, Clock, Cpu, Flame, Gauge as GaugeIcon, Lightbulb, Trophy } from "lucide-react";
+import { Card, Empty } from "../components/ui";
+import { call, type GameAgg, type GamesOverview, type StaticInfo, type WinInfo } from "../lib/api";
+import { dateTime, duration, num } from "../lib/format";
+import { useLoad } from "../lib/store";
+
+interface Ctx { vendor: string; vramMb: number | null; hz: number }
+interface Advice { level: "info" | "warn"; text: string }
+
+/** Advice from the sessions measured for this game (all thresholds documented inline). */
+export function adviseGame(g: GameAgg, ctx: Ctx): Advice[] {
+  const out: Advice[] = [];
+  const up = ctx.vendor === "amd" ? "FSR ou Radeon Super Resolution" : ctx.vendor === "nvidia" ? "DLSS (mode Qualité)" : "FSR / XeSS";
+  if (g.crashes > 0) out.push({ level: "warn", text: `${g.crashes} crash(s) enregistré(s) : ouvrez la page du jeu > « Analyser les crashs » pour les réglages à changer.` });
+  if (g.max_vram != null && ctx.vramMb && g.max_vram / ctx.vramMb >= 0.9)
+    out.push({ level: "warn", text: `Mémoire vidéo pleine (${num((g.max_vram / ctx.vramMb) * 100, 0)} %) : baissez Textures d'un cran (Ultra → Élevé). C'est la cause n°1 des saccades et des crashs.` });
+  if ((g.max_hotspot ?? 0) >= 100 || (g.max_gpu_temp ?? 0) >= 85)
+    out.push({ level: "warn", text: `Carte graphique très chaude (${num(g.max_hotspot ?? g.max_gpu_temp, 0)} °C) : limitez les FPS ou renforcez la ventilation (page Cooling).` });
+  if ((g.max_cpu_temp ?? 0) >= 90) out.push({ level: "warn", text: `Processeur à ${num(g.max_cpu_temp, 0)} °C : vérifiez le ventirad et la courbe de ventilation.` });
+  if (g.avg_fps != null) {
+    if (g.avg_fps < 50) {
+      if ((g.avg_gpu ?? 0) >= 90) out.push({ level: "info", text: `${num(g.avg_fps, 0)} FPS en moyenne avec la carte graphique à fond : activez ${up}, puis baissez Ombres et Éclairage volumétrique (les plus gourmands pour le moins de différence visible).` });
+      else if ((g.avg_cpu ?? 0) >= 70 || (g.avg_gpu ?? 100) < 70) out.push({ level: "info", text: `${num(g.avg_fps, 0)} FPS alors que la carte graphique n'est pas à fond : le processeur limite. Baissez Distance d'affichage, Densité de foule / PNJ et Physique ; l'upscaling aidera peu.` });
+    } else if (ctx.hz && g.avg_fps > ctx.hz * 1.25) {
+      out.push({ level: "info", text: `${num(g.avg_fps, 0)} FPS pour un écran ${ctx.hz} Hz : limitez à ${ctx.hz - 3} FPS (moins de chaleur, de bruit et une image plus régulière) ou montez la qualité.` });
+    }
+    if (g.low_fps != null && g.avg_fps > 0 && g.low_fps / g.avg_fps < 0.5)
+      out.push({ level: "info", text: `Gros écart entre la moyenne (${num(g.avg_fps, 0)}) et les moments lents (${num(g.low_fps, 0)}) : des saccades. Fermez les programmes en arrière-plan, et limitez les FPS juste sous la moyenne pour lisser.` });
+  }
+  if (!out.length && g.avg_fps != null) out.push({ level: "info", text: "Rien à signaler : les réglages actuels conviennent à votre PC." });
+  return out;
+}
+
+export default function GamePerformance({ onOpen }: { onOpen: (gameId: string) => void }) {
+  const [days, setDays] = useState(30);
+  const [ov] = useLoad(() => call<GamesOverview>("games_overview", { days }), [days], 30000);
+  const [si] = useLoad(() => call<StaticInfo>("get_static_info"), []);
+  const [win] = useLoad(() => call<WinInfo>("win_info"), []);
+  const hz = Math.max(0, ...(win?.displays ?? []).map((d) => d.hz));
+  const ctx: Ctx = { vendor: si?.gpu_vendor ?? "", vramMb: si?.gpu_vram_mb ?? null, hz };
+  if (!ov) return <p className="text-sm text-muted">Chargement…</p>;
+  const top = ov.games[0];
+  const withFps = ov.games.filter((g) => g.avg_fps != null);
+  const fpsAvg = withFps.length ? withFps.reduce((a, g) => a + (g.avg_fps ?? 0), 0) / withFps.length : null;
+  const crashes = ov.games.reduce((a, g) => a + g.crashes, 0);
+  const chart = ov.per_day.map(([d, m]) => ({ d: d.slice(8, 10) + "/" + d.slice(5, 7), m: Math.round(m) }));
+
+  return (
+    <div>
+      <div className="mb-4 flex gap-1">
+        {[7, 30, 90, 365].map((d) => (
+          <button key={d} onClick={() => setDays(d)} className={`rounded-lg px-3 py-1 text-sm ${days === d ? "bg-primary/20 text-fg" : "text-muted hover:text-fg"}`}>{d === 365 ? "1 an" : `${d} jours`}</button>
+        ))}
+      </div>
+      {ov.sessions === 0 ? (
+        <Card>
+          <Empty title="Pas encore de parties enregistrées" icon={<GaugeIcon size={30} />}>
+            <p className="max-w-lg text-sm">Laissez MY CONTROL CENTER ouvert (ou réduit dans la barre des tâches) pendant que vous jouez : il mesure le temps de jeu, les FPS (carte AMD), les températures et les crashs, puis vous conseille les bons réglages pour chaque jeu.</p>
+          </Empty>
+        </Card>
+      ) : (
+        <>
+          <div className="mb-[var(--gap)] grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Tile icon={<Clock size={14} />} label="Temps de jeu" value={duration(ov.total_ms)} sub={`${ov.sessions} sessions`} />
+            <Tile icon={<Trophy size={14} />} label="Jeu le plus joué" value={top?.name ?? "—"} sub={top ? duration(top.total_ms) : ""} />
+            <Tile icon={<GaugeIcon size={14} />} label="FPS moyen (tous jeux)" value={fpsAvg != null ? num(fpsAvg, 0) : "—"} sub={fpsAvg != null ? `${withFps.length} jeu(x) mesuré(s)` : ctx.vendor === "amd" ? "mesuré à la prochaine partie" : "mesure sur carte AMD"} />
+            <Tile icon={<AlertOctagon size={14} />} label="Crashs" value={String(crashes)} sub={crashes ? "voir les jeux concernés" : "aucun"} />
+          </div>
+
+          <Card className="mb-[var(--gap)]" title="Temps de jeu par jour" icon={<Clock size={16} />}>
+            <div style={{ height: 160 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chart} margin={{ top: 5, right: 0, bottom: 0, left: 0 }}>
+                  <XAxis dataKey="d" tick={{ fill: "#8b93a7", fontSize: 10 }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+                  <Tooltip cursor={{ fill: "rgba(255,255,255,.05)" }} contentStyle={{ background: "#151821", border: "1px solid rgba(255,255,255,.1)", borderRadius: 8 }} formatter={(v) => [duration(Number(v) * 60000), "Temps de jeu"]} />
+                  <Bar dataKey="m" fill="var(--primary)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+
+          <div className="space-y-3">
+            {ov.games.map((g) => {
+              const adv = adviseGame(g, ctx);
+              return (
+                <div key={g.game_id} className="card p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <button className="font-display text-lg font-semibold hover:underline" onClick={() => onOpen(g.game_id)}>{g.name}</button>
+                    <span className="text-xs text-muted">{g.platform} · dernière partie {dateTime(g.last)}</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-3 text-sm md:grid-cols-6">
+                    <Kv k="Temps" v={duration(g.total_ms)} />
+                    <Kv k="Sessions" v={String(g.sessions)} />
+                    <Kv k="FPS moyen" v={num(g.avg_fps, 0)} />
+                    <Kv k="1 % low" v={num(g.low_fps, 0)} />
+                    <Kv k="GPU max" v={g.max_gpu_temp != null ? `${num(g.max_gpu_temp, 0)} °C` : "—"} icon={<Flame size={11} />} />
+                    <Kv k="CPU / GPU" v={g.avg_cpu != null ? `${num(g.avg_cpu, 0)} / ${num(g.avg_gpu, 0)} %` : "—"} icon={<Cpu size={11} />} />
+                  </div>
+                  {adv.length > 0 && (
+                    <div className="mt-3 space-y-1.5 border-t border-line pt-3">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><Lightbulb size={12} />Réglages conseillés</div>
+                      {adv.map((a, i) => <p key={i} className={`text-sm ${a.level === "warn" ? "text-amber-300" : "text-fg/90"}`}>{a.text}</p>)}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Tile({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub?: string }) {
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-1.5 text-xs text-muted">{icon}{label}</div>
+      <div className="mt-1 truncate font-display text-2xl font-semibold">{value}</div>
+      {sub && <div className="truncate text-[11px] text-muted">{sub}</div>}
+    </div>
+  );
+}
+
+function Kv({ k, v, icon }: { k: string; v: string; icon?: React.ReactNode }) {
+  return <div><div className="flex items-center gap-1 text-[11px] text-muted">{icon}{k}</div><div className="tabular-nums">{v}</div></div>;
+}

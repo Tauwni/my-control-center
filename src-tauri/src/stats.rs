@@ -418,3 +418,100 @@ mod tests {
         assert_eq!(pt[0].sessions, 1);
     }
 }
+
+/// One game's totals over a period (Gaming Hub > Performances).
+#[derive(Serialize, Default, Clone)]
+pub struct GameAgg {
+    pub game_id: String,
+    pub name: String,
+    pub platform: String,
+    pub total_ms: i64,
+    pub sessions: i64,
+    pub last: i64,
+    pub avg_fps: Option<f64>,
+    pub low_fps: Option<f64>,
+    pub avg_cpu: Option<f64>,
+    pub avg_gpu: Option<f64>,
+    pub max_gpu_temp: Option<f64>,
+    pub max_hotspot: Option<f64>,
+    pub max_cpu_temp: Option<f64>,
+    pub max_vram: Option<f64>,
+    pub crashes: i64,
+}
+
+#[derive(Serialize, Default)]
+pub struct GamesOverview {
+    pub games: Vec<GameAgg>,
+    /// play time per day (local date "YYYY-MM-DD", minutes), oldest first
+    pub per_day: Vec<(String, f64)>,
+    pub total_ms: i64,
+    pub sessions: i64,
+}
+
+pub fn games_overview(c: &Connection, since: i64) -> Result<GamesOverview, String> {
+    let now = crate::util::now_ms();
+    let mut st = c
+        .prepare(
+            "SELECT game_id, MAX(name), MAX(platform), SUM(COALESCE(end, ?2) - start), COUNT(*), MAX(start),
+                    AVG(avg_cpu), AVG(avg_gpu), MAX(max_gpu_temp), MAX(max_hotspot), MAX(max_cpu_temp), MAX(max_vram),
+                    SUM(COALESCE(crashed, 0))
+             FROM sessions WHERE kind = 'game' AND game_id IS NOT NULL AND start >= ?1
+             GROUP BY game_id ORDER BY 4 DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let mut games: Vec<GameAgg> = st
+        .query_map(params![since, now], |r| {
+            Ok(GameAgg {
+                game_id: r.get(0)?,
+                name: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                platform: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                total_ms: r.get::<_, Option<i64>>(3)?.unwrap_or(0),
+                sessions: r.get(4)?,
+                last: r.get::<_, Option<i64>>(5)?.unwrap_or(0),
+                avg_cpu: r.get(6)?,
+                avg_gpu: r.get(7)?,
+                max_gpu_temp: r.get(8)?,
+                max_hotspot: r.get(9)?,
+                max_cpu_temp: r.get(10)?,
+                max_vram: r.get(11)?,
+                crashes: r.get::<_, Option<i64>>(12)?.unwrap_or(0),
+                ..Default::default()
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .filter_map(|r| r.ok())
+        .collect();
+    for g in games.iter_mut() {
+        let _ = c.query_row(
+            "SELECT AVG(f.fps) FROM fps f JOIN sessions s ON s.id = f.session WHERE s.game_id = ?1 AND s.start >= ?2 AND f.fps > 0",
+            params![g.game_id, since],
+            |r| {
+                g.avg_fps = r.get(0)?;
+                Ok(())
+            },
+        );
+        if g.avg_fps.is_some() {
+            g.low_fps = low_fps(c, "SELECT f.fps FROM fps f JOIN sessions s ON s.id = f.session WHERE s.game_id = ?1 AND f.fps > 0 ORDER BY f.fps", &g.game_id);
+        }
+    }
+    // play time per local day (sessions split at midnight is not worth it: counted on their start day)
+    let mut per: std::collections::BTreeMap<String, f64> = Default::default();
+    let days = ((now - since) / 86_400_000).clamp(1, 120);
+    for i in (0..days).rev() {
+        let d = chrono::Local::now() - chrono::Duration::days(i);
+        per.insert(d.format("%Y-%m-%d").to_string(), 0.0);
+    }
+    let mut st = c
+        .prepare("SELECT start, COALESCE(end, ?2) - start FROM sessions WHERE kind = 'game' AND start >= ?1")
+        .map_err(|e| e.to_string())?;
+    let rows = st.query_map(params![since, now], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map_err(|e| e.to_string())?;
+    for (start, dur) in rows.flatten() {
+        if let Some(dt) = chrono::DateTime::from_timestamp_millis(start) {
+            let key = dt.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string();
+            *per.entry(key).or_insert(0.0) += dur as f64 / 60_000.0;
+        }
+    }
+    let total_ms = games.iter().map(|g| g.total_ms).sum();
+    let sessions = games.iter().map(|g| g.sessions).sum();
+    Ok(GamesOverview { games, per_day: per.into_iter().collect(), total_ms, sessions })
+}

@@ -170,3 +170,13 @@ fn live_lhm_dialog() {
 fn live_winforms_dialog() {
     println!("powershell_error_dialog={}", mcc_lib::sensors::lhm::error_dialog_in("powershell.exe"));
 }
+
+#[test]
+#[ignore]
+fn live_diag_fetch() {
+    // public GitHub API, read-only
+    match mcc_lib::diagnostics::fetch_reports() {
+        Ok(v) => println!("reports={}", v.len()),
+        Err(e) => println!("fetch_error={e}"),
+    }
+}

@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, FlaskConical, Info, Loader2, XCircle } from "lucide-react";
-import { Area, AreaChart, ResponsiveContainer, YAxis } from "recharts";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { NA } from "../lib/format";
 
 export function Card({ title, icon, actions, children, className = "", pad = true }: { title?: ReactNode; icon?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
@@ -192,7 +192,33 @@ export function Bar({ value, max = 100, color = "var(--primary)" }: { value: num
   );
 }
 
-export function Spark({ data, k, color = "var(--primary)", max, height = 50 }: { data: Record<string, unknown>[]; k: string; color?: string; max?: number; height?: number }) {
+/** Default label + formatting for the live series (MiniPoint keys). */
+const SERIES: Record<string, { label: string; fmt: (v: number) => string }> = {
+  cpu: { label: "CPU", fmt: (v) => `${v.toFixed(0)} %` },
+  gpu: { label: "GPU", fmt: (v) => `${v.toFixed(0)} %` },
+  ram: { label: "RAM", fmt: (v) => `${v.toFixed(0)} %` },
+  cpu_temp: { label: "Température CPU", fmt: (v) => `${v.toFixed(0)} °C` },
+  gpu_temp: { label: "Température GPU", fmt: (v) => `${v.toFixed(0)} °C` },
+  rx: { label: "Réception", fmt: (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} Mo/s` : `${(v / 1e3).toFixed(0)} Ko/s`) },
+  tx: { label: "Envoi", fmt: (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} Mo/s` : `${(v / 1e3).toFixed(0)} Ko/s`) },
+};
+
+function SparkTip({ active, payload, k, label, fmt }: { active?: boolean; payload?: { value?: number; payload?: Record<string, unknown> }[]; k: string; label?: string; fmt?: (v: number) => string }) {
+  if (!active || !payload?.length) return null;
+  const v = payload[0].value;
+  const ts = payload[0].payload?.ts as number | undefined;
+  const meta = SERIES[k];
+  const f = fmt ?? meta?.fmt ?? ((x: number) => x.toFixed(1));
+  const ago = ts ? Math.max(0, Math.round((Date.now() - ts) / 1000)) : null;
+  return (
+    <div className="rounded-lg border border-white/10 bg-[#151821]/95 px-2.5 py-1.5 text-xs shadow-xl">
+      <div className="font-semibold text-fg">{label ?? meta?.label ?? k} : {v == null ? "—" : f(v)}</div>
+      {ts && <div className="text-muted">{new Date(ts).toLocaleTimeString("fr-FR")}{ago != null ? ` · il y a ${ago < 60 ? `${ago} s` : `${Math.round(ago / 60)} min`}` : ""}</div>}
+    </div>
+  );
+}
+
+export function Spark({ data, k, color = "var(--primary)", max, height = 50, label, fmt }: { data: Record<string, unknown>[]; k: string; color?: string; max?: number; height?: number; label?: string; fmt?: (v: number) => string }) {
   const id = `g-${k}-${color.replace(/[^a-z0-9]/gi, "")}`;
   return (
     <div style={{ height }}>
@@ -205,7 +231,8 @@ export function Spark({ data, k, color = "var(--primary)", max, height = 50 }: {
             </linearGradient>
           </defs>
           <YAxis hide domain={[0, max ?? "auto"]} />
-          <Area type="monotone" dataKey={k} stroke={color} strokeWidth={1.6} fill={`url(#${id})`} isAnimationActive={false} connectNulls />
+          <Tooltip content={<SparkTip k={k} label={label} fmt={fmt} />} cursor={{ stroke: "rgba(255,255,255,.25)", strokeWidth: 1 }} isAnimationActive={false} wrapperStyle={{ outline: "none", zIndex: 30 }} />
+          <Area type="monotone" dataKey={k} stroke={color} strokeWidth={1.6} fill={`url(#${id})`} isAnimationActive={false} connectNulls activeDot={{ r: 3.5, strokeWidth: 0, fill: color }} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

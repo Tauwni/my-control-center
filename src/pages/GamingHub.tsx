@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import GamePage from "./GamePage";
+import GamePerformance from "./GamePerformance";
+import OverlaySettings from "./OverlaySettings";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Gamepad2, Heart, Play, Plus, RefreshCw, Search, Star } from "lucide-react";
-import { Button, Card, Empty, Field, Modal, PageHeader } from "../components/ui";
+import { BarChart3, Gamepad2, Layers, Heart, LibraryBig, Play, Plus, RefreshCw, Search, Star } from "lucide-react";
+import { Button, Card, Empty, Field, Modal, PageHeader, Tabs } from "../components/ui";
 import { call, imgSrc, type Game, type GameExtra } from "../lib/api";
 import { dateTime } from "../lib/format";
 import { useAction, useConfig, useLoad, useToast } from "../lib/store";
@@ -49,6 +51,7 @@ export default function GamingHub() {
   const [onlyFav, setOnlyFav] = useState(false);
   const [sort, setSort] = useState<"name" | "recent" | "time">("name");
   const [sel, setSel] = useState<Game | null>(null);
+  const [tab, setTab] = useState<"library" | "perf" | "overlay">("library");
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", exe: "", args: "", cover: "", category: "" });
 
@@ -116,6 +119,12 @@ export default function GamingHub() {
         }
       />
 
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "library", label: "Bibliothèque", icon: <LibraryBig size={14} /> }, { id: "perf", label: "Performances", icon: <BarChart3 size={14} /> }, { id: "overlay", label: "Overlay", icon: <Layers size={14} /> }]} />
+      {tab === "overlay" ? (
+        <OverlaySettings />
+      ) : tab === "perf" ? (
+        <GamePerformance onOpen={(id) => { const g = games?.find((x) => x.id === id); if (g) setSel(g); }} />
+      ) : (<>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -150,6 +159,8 @@ export default function GamingHub() {
           </div>
         </Card>
       )}
+
+      </>)}
 
       <Modal open={adding} onClose={() => setAdding(false)} title="Ajouter un jeu manuellement">
         <div className="space-y-3">

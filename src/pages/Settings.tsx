@@ -1,5 +1,6 @@
 import { SetupPanel } from "../components/Setup";
 import { UpdatePanel } from "../components/Updates";
+import { DiagReportCard } from "../components/DiagReport";
 import { useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { FileDown, FileUp, FolderOpen, Plus, RotateCcw, Settings as SettingsIcon, Stethoscope, Trash2 } from "lucide-react";
@@ -181,8 +182,9 @@ export default function Settings() {
           {cat === "privacy" && (
             <Card title="Confidentialité">
               <ul className="list-inside list-disc space-y-2 text-sm text-fg/85">
-                <li>Aucune télémétrie, aucun compte, aucune donnée envoyée à un serveur.</li>
-                <li>Seules requêtes vers Internet : les jaquettes Steam absentes du cache local (CDN Steam, identifiant du jeu uniquement).</li>
+                <li>Aucune télémétrie, aucun compte, aucune donnée envoyée automatiquement.</li>
+                <li>Requêtes vers Internet : les jaquettes Steam absentes du cache local (CDN Steam, identifiant du jeu uniquement) et la recherche de mises à jour sur GitHub.</li>
+                <li>Rapport de diagnostic (Diagnostics) : créé seulement à votre demande, anonymisé, relu par vous et publié par vous sur GitHub.</li>
                 <li>Réseau local : OpenRGB (127.0.0.1:6742), LibreHardwareMonitor (127.0.0.1:8085), ping de la passerelle et de la PS5, requête de découverte PS5 (lecture seule).</li>
                 <li>Aucun mot de passe n'est demandé ni stocké. Configuration, statistiques et journaux restent dans {dataDir}.</li>
               </ul>
@@ -206,6 +208,7 @@ export default function Settings() {
             </Card>
           )}
 
+          {cat === "diagnostics" && <DiagReportCard />}
           {cat === "diagnostics" && (
             <Card title="Diagnostics des modules et dépendances" actions={<Button small icon={<Stethoscope size={13} />} busy={diagLoading} onClick={reloadDiag}>Relancer</Button>}>
               <div className="space-y-2">

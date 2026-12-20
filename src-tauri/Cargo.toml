@@ -1,6 +1,6 @@
 [package]
 name = "my-control-center"
-version = "0.2.2"
+version = "0.3.0"
 description = "MY CONTROL CENTER - PC gaming hub"
 edition = "2021"
 
@@ -41,6 +41,7 @@ features = [
   "Win32_System_Threading",
   "Win32_System_Registry",
   "Win32_System_LibraryLoader",
+  "Win32_UI_Input_KeyboardAndMouse",
 ]
 
 [profile.release]

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, Image, LayoutDashboard, Minus, Monitor, Palette, Settings as SettingsIcon, Square, X, Zap,
+  Code2,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useConfig, useGpuVendor, useLive, useToast } from "./lib/store";
@@ -19,10 +20,12 @@ import Automation from "./pages/Automation";
 import Statistics from "./pages/Statistics";
 import Settings from "./pages/Settings";
 import StorageAnalyzer from "./pages/StorageAnalyzer";
+import Developer from "./pages/Developer";
+import { call } from "./lib/api";
 import { FirstRun } from "./components/Setup";
 import { UpdateBanner } from "./components/Updates";
 
-export type PageId = "dashboard" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "settings";
+export type PageId = "dashboard" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "settings" | "developer";
 
 const NAV: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={18} /> },
@@ -86,7 +89,13 @@ export default function App() {
   const { toasts, dismiss } = useToast();
   const vendor = useGpuVendor();
   // The GPU page follows the graphics card: AMD Center, NVIDIA Center, or nothing (Intel / other).
-  const nav = NAV.filter((n) => n.id !== "amd" || vendor === "amd" || vendor === "nvidia").map((n) => (n.id === "amd" && vendor === "nvidia" ? { ...n, label: "NVIDIA Center" } : n));
+  // developer page: only on a PC that has the "developer" file in the data folder
+  const [dev, setDev] = useState(false);
+  useEffect(() => { if (isTauri) call<boolean>("dev_mode").then(setDev).catch(() => {}); }, []);
+  const nav = [
+    ...NAV.filter((n) => n.id !== "amd" || vendor === "amd" || vendor === "nvidia").map((n) => (n.id === "amd" && vendor === "nvidia" ? { ...n, label: "NVIDIA Center" } : n)),
+    ...(dev ? [{ id: "developer" as PageId, label: "Développeur", icon: <Code2 size={18} /> }] : []),
+  ];
 
   const pages: Record<PageId, ReactNode> = {
     dashboard: <Dashboard go={setPage} />,
@@ -101,6 +110,7 @@ export default function App() {
     automation: <Automation />,
     stats: <Statistics />,
     settings: <Settings />,
+    developer: <Developer />,
   };
 
   return (

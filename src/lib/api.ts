@@ -57,6 +57,17 @@ export interface AppConfig {
   remote_play: { exe_path: string; ps5_ip: string; active_profile: string };
   notifications: { temp_alerts: boolean; automation_toasts: boolean };
   dashboard_shortcuts: { label: string; target: string }[];
+  overlay: OverlayCfg;
+  input_overlay: InputOverlayCfg;
+}
+
+export interface OverlayCfg {
+  enabled: boolean; only_in_game: boolean; position: string; offset_x: number; offset_y: number; color: string; label_color: string;
+  background: boolean; opacity: number; font_size: number; layout: string; items: string[]; alert_colors: boolean;
+}
+export interface InputOverlayCfg {
+  enabled: boolean; layout: string; iso: boolean; show_keyboard: boolean; show_mouse: boolean; position: string; offset_x: number; offset_y: number;
+  scale: number; key_color: string; pressed_color: string; text_color: string; opacity: number;
 }
 
 export interface RgbMode { index: number; name: string; flags: number; speed_min: number; speed_max: number; brightness_min: number; brightness_max: number; colors_min: number; colors_max: number; speed: number; brightness: number; color_mode: number; colors: { r: number; g: number; b: number }[] }
@@ -121,10 +132,21 @@ export interface CrashAnalysis { crashes: CrashInfo[]; pc_gpu_resets: CrashInfo[
 
 // ---- storage analysis
 export interface StorageEntry { path: string; name: string; size: number; is_dir: boolean; modified: number; protected: boolean }
-export interface DupGroup { size: number; paths: string[] }
+export interface DupGroup { size: number; paths: string[]; risky: boolean }
 export interface StorageProgress { running: boolean; phase: string; root: string; files: number; bytes: number; current: string }
 export interface StorageSummary { root: string; ts: number; elapsed_ms: number; files: number; dirs: number; bytes: number; denied: number; top_files: StorageEntry[]; top_dirs: StorageEntry[]; duplicates: DupGroup[]; dup_waste: number; types: { kind: string; bytes: number; count: number }[] }
 export interface CleanTarget { id: string; label: string; why: string; paths: string[]; size: number }
 
 /** Open the storage analysis page for a drive (handled by App). */
 export const openStorage = (mount: string) => window.dispatchEvent(new CustomEvent("mcc:storage", { detail: mount }));
+
+export interface GameAgg {
+  game_id: string; name: string; platform: string; total_ms: number; sessions: number; last: number;
+  avg_fps: number | null; low_fps: number | null; avg_cpu: number | null; avg_gpu: number | null;
+  max_gpu_temp: number | null; max_hotspot: number | null; max_cpu_temp: number | null; max_vram: number | null; crashes: number;
+}
+export interface GamesOverview { games: GameAgg[]; per_day: [string, number][]; total_ms: number; sessions: number }
+
+export interface DiagCheck { id: string; label: string; status: "ok" | "missing" | "error" | "na"; detail: string }
+export interface DiagReport { schema: number; app_version: string; os: string; gpu_vendor: string; gpu_name: string; gpu_driver: string; vram_gb: number | null; cpu: string; checks: DiagCheck[]; errors: string[] }
+export interface DevReport { number: number; url: string; created_at: string; state: string; report: DiagReport }

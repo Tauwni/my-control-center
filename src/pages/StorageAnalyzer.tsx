@@ -168,13 +168,14 @@ export default function StorageAnalyzer({ root, onBack }: { root: string; onBack
               {mine.duplicates.length === 0 ? <Empty title="Aucun doublon de plus de 1 Mo" icon={<Copy size={28} />} /> : (
                 <>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-muted">Fichiers au contenu strictement identique (vérifié octet par octet via SHA-256). Les dossiers de jeux, de programmes et de Windows sont exclus.</p>
-                    <Button small onClick={() => setSel(() => { const n = new Map<string, number>(); mine.duplicates.forEach((g) => g.paths.slice(1).forEach((p) => n.set(p, g.size))); return n; })}>Cocher les copies (garder 1 exemplaire)</Button>
+                    <p className="text-xs text-muted">Vos fichiers personnels identiques (vidéos, images, musique, archives, documents), vérifiés octet par octet. Les fichiers de programmes, launchers, jeux et pilotes ne sont jamais proposés : deux programmes peuvent avoir besoin de la même copie.</p>
+                    <Button small onClick={() => setSel(() => { const n = new Map<string, number>(); mine.duplicates.filter((g) => !g.risky).forEach((g) => g.paths.slice(1).forEach((p) => n.set(p, g.size))); return n; })}>Cocher les copies (garder 1 exemplaire)</Button>
                   </div>
                   <div className="space-y-3">
                     {mine.duplicates.slice(0, 120).map((g, i) => (
-                      <div key={i} className="rounded-xl border border-line bg-panel2/40 p-3">
+                      <div key={i} className={`rounded-xl border p-3 ${g.risky ? "border-amber-500/40 bg-amber-500/5" : "border-line bg-panel2/40"}`}>
                         <div className="mb-1 text-sm font-medium">{g.paths[0].split("\\").pop()} <span className="text-muted">· {bytes(g.size)} × {g.paths.length}</span></div>
+                        {g.risky && <div className="mb-1 text-xs text-amber-300">Prudence : une copie est rangée avec un programme, qui en a peut-être besoin. Non cochée automatiquement.</div>}
                         {g.paths.map((p) => (
                           <label key={p} className="flex cursor-pointer items-center gap-2 py-0.5 text-xs">
                             <input type="checkbox" checked={sel.has(p)} onChange={(e) => toggle(p, g.size, e.target.checked)} />

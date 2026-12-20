@@ -30,6 +30,8 @@ pub struct Entry {
 pub struct DupGroup {
     pub size: u64,
     pub paths: Vec<String>,
+    /// a copy sits next to programs (.exe / .dll): it may be needed there, never pre-selected
+    pub risky: bool,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -99,12 +101,39 @@ pub fn is_protected(p: &Path) -> bool {
 }
 
 /// Files whose duplicates are normal (games, programs, system): skipped for the duplicate search.
+/// Duplicates only look at personal files (videos, images, music, archives, documents) outside
+/// any program, launcher, game or driver folder: two identical files used by two different
+/// programs (a DLL or data file shipped by two launchers) must never be offered for deletion.
 fn skip_for_dups(p: &str) -> bool {
     let l = p.to_lowercase();
+    let name = l.rsplit('\\').next().unwrap_or("");
+    if !matches!(kind_of(name), "Vidéos" | "Images" | "Musique" | "Archives et images disque" | "Documents") {
+        return true;
+    }
     is_protected(Path::new(p))
+        || [
+            "\\saved games\\", "\\games\\", "\\launcher", "\\.gradle\\", "\\.minecraft\\", "\\lunarclient\\", "\\.vscode\\", "\\.codex\\",
+            "\\ldplayer", "\\amd\\", "\\nvidia", "\\drivers\\", "\\steam\\", "\\site-packages\\", "\\venv\\", "\\.venv\\",
+        ]
+        .iter()
+        .any(|x| l.contains(x))
         || ["\\windows\\", "\\program files", "\\programdata\\", "\\appdata\\", "\\steamapps\\", "\\epic games\\", "\\xboxgames\\", "\\riot games\\", "\\steamlibrary\\", "\\$recycle.bin\\", "\\.git\\", "\\node_modules\\", "\\target\\", "\\.cache\\", "\\.cargo\\", "\\.rustup\\"]
             .iter()
             .any(|x| l.contains(x))
+}
+
+/// True when the file's folder also holds programs or libraries (.exe, .dll): probably an
+/// application's own folder.
+fn next_to_programs(p: &str) -> bool {
+    let Some(dir) = Path::new(p).parent() else { return false };
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten().take(500).any(|e| {
+                let n = e.file_name().to_string_lossy().to_lowercase();
+                n.ends_with(".exe") || n.ends_with(".dll")
+            })
+        })
+        .unwrap_or(false)
 }
 
 fn kind_of(name: &str) -> &'static str {
@@ -258,7 +287,8 @@ pub fn start(root: String, emit: Arc<dyn Fn(&Progress) + Send + Sync>) -> Result
                     }
                 }
                 for (_, g) in by_full.into_iter().filter(|(_, v)| v.len() > 1) {
-                    dups.push(DupGroup { size, paths: g });
+                    let risky = g.iter().any(|p| next_to_programs(p));
+                    dups.push(DupGroup { size, paths: g, risky });
                 }
             }
         }
@@ -539,6 +569,11 @@ mod tests {
         assert!(!is_protected(Path::new(r"C:\Users\User\Downloads\big.iso")));
         assert!(!is_protected(Path::new(r"D:\Films")));
         assert!(skip_for_dups(r"D:\SteamLibrary\steamapps\common\x.pak"));
+        // programs' own files and launcher folders are never duplicate candidates
+        assert!(skip_for_dups(r"D:\Outils\app\libfoo.dll"));
+        assert!(skip_for_dups(r"D:\Riot\launcher\data\intro.mp4"));
+        assert!(skip_for_dups(r"D:\Sauvegardes\replay.rpy"));
+        assert!(!skip_for_dups(r"D:\Photos\vacances.jpg"));
         assert_eq!(kind_of("a.MKV"), "Vidéos");
     }
 }

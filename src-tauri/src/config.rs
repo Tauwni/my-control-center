@@ -20,6 +20,95 @@ pub struct AppConfig {
     pub remote_play: RemotePlayCfg,
     pub notifications: NotificationsCfg,
     pub dashboard_shortcuts: Vec<Shortcut>,
+    pub overlay: OverlayCfg,
+    pub input_overlay: InputOverlayCfg,
+}
+
+/// In-game statistics overlay (native window, no injection into games).
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlayCfg {
+    pub enabled: bool,
+    /// show only while a tracked game (or PS Remote Play) is running
+    pub only_in_game: bool,
+    /// top_left, top_right, bottom_left, bottom_right, top_center
+    pub position: String,
+    pub offset_x: i32,
+    pub offset_y: i32,
+    /// text colour "#RRGGBB"
+    pub color: String,
+    /// colour for the labels
+    pub label_color: String,
+    pub background: bool,
+    /// 20..100
+    pub opacity: u8,
+    pub font_size: i32,
+    /// "horizontal" (one line) or "vertical"
+    pub layout: String,
+    /// fps, frametime, cpu_load, cpu_temp, gpu_load, gpu_temp, gpu_hotspot, gpu_power, vram, ram, clock
+    pub items: Vec<String>,
+    /// colour values that pass a threshold (temperatures, load)
+    pub alert_colors: bool,
+}
+impl Default for OverlayCfg {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            only_in_game: true,
+            position: "top_left".into(),
+            offset_x: 12,
+            offset_y: 12,
+            color: "#FFFFFF".into(),
+            label_color: "#FF3B5C".into(),
+            background: true,
+            opacity: 85,
+            font_size: 15,
+            layout: "vertical".into(),
+            items: ["fps", "gpu_load", "gpu_temp", "cpu_load", "cpu_temp", "vram"].iter().map(|s| s.to_string()).collect(),
+            alert_colors: true,
+        }
+    }
+}
+
+/// Keyboard / mouse display for streams and tutorials.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InputOverlayCfg {
+    pub enabled: bool,
+    /// movement (ZQSD/WASD cluster), 60, tkl, full
+    pub layout: String,
+    /// physical format: iso (Europe, extra key left of Z) or ansi (US)
+    pub iso: bool,
+    pub show_keyboard: bool,
+    pub show_mouse: bool,
+    pub position: String,
+    pub offset_x: i32,
+    pub offset_y: i32,
+    /// 50..200 %
+    pub scale: u32,
+    pub key_color: String,
+    pub pressed_color: String,
+    pub text_color: String,
+    pub opacity: u8,
+}
+impl Default for InputOverlayCfg {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            layout: "movement".into(),
+            iso: true,
+            show_keyboard: true,
+            show_mouse: true,
+            position: "bottom_left".into(),
+            offset_x: 20,
+            offset_y: 20,
+            scale: 100,
+            key_color: "#1E2230".into(),
+            pressed_color: "#FF3B5C".into(),
+            text_color: "#FFFFFF".into(),
+            opacity: 85,
+        }
+    }
 }
 
 impl Default for AppConfig {
@@ -37,6 +126,8 @@ impl Default for AppConfig {
             automation: AutomationCfg::default(),
             remote_play: RemotePlayCfg::default(),
             notifications: NotificationsCfg::default(),
+            overlay: OverlayCfg::default(),
+            input_overlay: InputOverlayCfg::default(),
             dashboard_shortcuts: vec![
                 Shortcut { label: "Gestionnaire des tâches".into(), target: "taskmgr.exe".into() },
                 Shortcut { label: "Paramètres d'affichage".into(), target: "ms-settings:display".into() },

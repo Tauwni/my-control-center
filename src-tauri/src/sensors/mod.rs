@@ -108,6 +108,8 @@ pub struct Snapshot {
 #[derive(Clone, Default, Serialize)]
 pub struct StaticInfo {
     pub gpu_name: String,
+    /// "amd", "nvidia", "intel" or "other": decides which GPU pages and driver APIs are used.
+    pub gpu_vendor: String,
     pub gpu_driver: String,
     pub gpu_driver_date: String,
     pub gpu_vram_mb: Option<f64>,
@@ -117,9 +119,22 @@ pub struct StaticInfo {
     pub gateway: String,
 }
 
+pub fn gpu_vendor(name: &str) -> &'static str {
+    let n = name.to_lowercase();
+    if n.contains("nvidia") || n.contains("geforce") || n.contains("quadro") || n.contains("rtx") {
+        "nvidia"
+    } else if n.contains("radeon") || n.contains("amd") {
+        "amd"
+    } else if n.contains("intel") || n.contains("arc") {
+        "intel"
+    } else {
+        "other"
+    }
+}
+
 pub fn load_static_info() -> StaticInfo {
     let script = r#"
-$g = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'Parsec|DisplayLink|Virtual|Basic' } | Select-Object -First 1
+$g = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'Parsec|DisplayLink|Virtual|Basic|Remote|Meta' } | Sort-Object @{ Expression = { if ($_.Name -match 'NVIDIA|GeForce|RTX|Radeon RX|Radeon Pro|Arc') { 0 } elseif ($_.Name -match 'Radeon') { 1 } else { 2 } } } | Select-Object -First 1
 $m = Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1
 $o = Get-CimInstance Win32_OperatingSystem
 $b = Get-CimInstance Win32_BaseBoard
@@ -131,6 +146,7 @@ $q = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e
     if let Ok(out) = crate::util::powershell(script) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(out.trim()) {
             si.gpu_name = v["gpu"].as_str().unwrap_or("").trim().to_string();
+            si.gpu_vendor = gpu_vendor(&si.gpu_name).into();
             si.gpu_driver = v["drv"].as_str().unwrap_or("").to_string();
             si.gpu_driver_date = v["date"].as_str().unwrap_or("").to_string();
             si.gpu_vram_mb = v["vram"].as_f64().map(|b| b / 1048576.0);
@@ -311,6 +327,31 @@ impl Collector {
             }
         }
         s.lhm_error = self.lhm_last_error.clone();
+
+        // ---- GPU driver APIs: temperatures, power, fan and clocks without administrator rights
+        if self.static_info.gpu_vendor == "nvidia" {
+            if let Some(m) = crate::nvml::metrics() {
+                s.gpu.temp = s.gpu.temp.or(m.temp);
+                s.gpu.power = s.gpu.power.or(m.power);
+                s.gpu.core_clock = s.gpu.core_clock.or(m.clock);
+                s.gpu.mem_clock = s.gpu.mem_clock.or(m.mem_clock);
+                s.gpu.fan_percent = s.gpu.fan_percent.or(m.fan_percent);
+                s.gpu.load = s.gpu.load.or(m.usage);
+                s.gpu.vram_used_mb = s.gpu.vram_used_mb.or(m.vram_used_mb);
+                s.gpu.vram_total_mb = s.gpu.vram_total_mb.or(m.vram_total_mb);
+            }
+        }
+        if self.static_info.gpu_vendor == "amd" {
+            if let Some(m) = crate::adlx::gpu_metrics() {
+                s.gpu.temp = s.gpu.temp.or(m.temp);
+                s.gpu.hotspot = s.gpu.hotspot.or(m.hotspot);
+                s.gpu.power = s.gpu.power.or(m.power);
+                s.gpu.core_clock = s.gpu.core_clock.or(m.clock);
+                s.gpu.mem_clock = s.gpu.mem_clock.or(m.mem_clock);
+                s.gpu.fan_rpm = s.gpu.fan_rpm.or(m.fan_rpm);
+                s.gpu.load = s.gpu.load.or(m.usage);
+            }
+        }
         s
     }
 }

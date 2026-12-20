@@ -2,9 +2,13 @@
 //! Each integration lives in its own module; this file owns the shared state,
 //! the monitoring loop and the commands exposed to the interface.
 
+pub mod adlx;
 pub mod amd;
 pub mod automation;
+pub mod components;
 pub mod config;
+pub mod nvml;
+pub mod crash;
 pub mod cooling;
 pub mod games;
 pub mod logger;
@@ -15,6 +19,7 @@ pub mod rgb;
 pub mod rgbsoft;
 pub mod sensors;
 pub mod stats;
+pub mod storage;
 pub mod util;
 pub mod wallpaper;
 pub mod winmgr;
@@ -54,6 +59,8 @@ pub struct AppState {
     pub restore: Mutex<HashMap<String, Restore>>,
     pub auto_log: Mutex<VecDeque<AutoEvent>>,
     pub app: Mutex<Option<AppHandle>>,
+    /// AMD settings to put back when a game closes (game id -> previous values)
+    pub amd_restore: Mutex<HashMap<String, Vec<(String, String, i32)>>>,
 }
 
 impl AppState {
@@ -68,6 +75,47 @@ impl AppState {
         match g.as_ref() {
             Some(c) => f(c),
             None => Err("Base de statistiques indisponible".into()),
+        }
+    }
+
+    /// Game started: apply its AMD settings (remembering the current ones).
+    pub fn game_amd_start(&self, game_id: &str, name: &str) {
+        let (sets, sim) = {
+            let c = self.cfg.lock().unwrap();
+            (c.games.amd.get(game_id).cloned().unwrap_or_default(), c.general.simulation_mode)
+        };
+        if sets.is_empty() || sim || self.static_info.lock().unwrap().gpu_vendor != "amd" {
+            return;
+        }
+        let ids: Vec<String> = sets.iter().map(|s| s.id.clone()).fold(vec![], |mut v, id| {
+            if !v.contains(&id) {
+                v.push(id)
+            }
+            v
+        });
+        let before = adlx::snapshot(&ids);
+        let list: Vec<(String, String, i32)> = sets.iter().map(|s| (s.id.clone(), s.field.clone(), s.value)).collect();
+        let errs = adlx::apply(&list);
+        self.amd_restore.lock().unwrap().insert(game_id.into(), before);
+        save_pending_amd(&self.amd_restore.lock().unwrap());
+        if errs.is_empty() {
+            logger::info("amd", format!("{name} : réglages AMD du jeu appliqués"));
+        } else {
+            logger::warn("amd", format!("{name} : réglages AMD partiellement appliqués ({})", errs.join(", ")));
+        }
+    }
+
+    /// Game closed: put the previous AMD settings back.
+    pub fn game_amd_stop(&self, game_id: &str) {
+        let prev = self.amd_restore.lock().unwrap().remove(game_id);
+        if let Some(prev) = prev {
+            let errs = adlx::restore(&prev);
+            save_pending_amd(&self.amd_restore.lock().unwrap());
+            if errs.is_empty() {
+                logger::info("amd", "Réglages AMD d'avant le jeu rétablis");
+            } else {
+                logger::warn("amd", format!("Rétablissement AMD incomplet : {}", errs.join(", ")));
+            }
         }
     }
 
@@ -88,10 +136,13 @@ impl AppState {
     /// If the user asked for it, stop the chosen RGB software before MY CONTROL CENTER drives the LEDs.
     /// Does nothing when none of them is running (so the administrator prompt appears at most once).
     pub fn ensure_rgb_exclusive(&self) -> Vec<String> {
-        let (enabled, ids) = {
+        let (enabled, ids, sim) = {
             let c = self.cfg.lock().unwrap();
-            (c.rgb.software.stop_before_apply && !c.general.simulation_mode, c.rgb.software.selected.clone())
+            (c.rgb.software.stop_before_apply && !c.general.simulation_mode, c.rgb.software.selected.clone(), c.general.simulation_mode)
         };
+        if !sim {
+            self.rgb.capture_original_once();
+        }
         if !enabled || ids.is_empty() {
             return vec![];
         }
@@ -226,6 +277,7 @@ fn monitor_loop(st: Arc<AppState>) {
     let mut last_purge = Instant::now() - Duration::from_secs(86400);
     let mut last_alert: HashMap<&'static str, Instant> = HashMap::new();
     let mut rp_running = false;
+    let mut last_lhm_check = Instant::now() - Duration::from_secs(25);
     loop {
         let t0 = Instant::now();
         let cfg = st.cfg.lock().unwrap().clone();
@@ -291,6 +343,11 @@ fn monitor_loop(st: Arc<AppState>) {
                 let sid = st.with_db(|c| stats::start_session(c, "game", id, &g.name, &g.platform)).unwrap_or(-1);
                 st.running_games.lock().unwrap().insert(id.clone(), sid);
                 logger::info("games", format!("Jeu détecté : {}", g.name));
+                {
+                    let s2 = st.clone();
+                    let (gid, gname) = (id.clone(), g.name.clone());
+                    std::thread::spawn(move || s2.game_amd_start(&gid, &gname));
+                }
                 st.emit("game", &serde_json::json!({"event": "start", "id": id, "name": g.name}));
                 let s2 = st.clone();
                 let ev = Event::GameStart(id.clone());
@@ -299,11 +356,41 @@ fn monitor_loop(st: Arc<AppState>) {
             for id in before.difference(&now_running) {
                 if let Some(sid) = st.running_games.lock().unwrap().remove(id) {
                     let _ = st.with_db(|c| stats::end_session(c, sid));
+                    let s2 = st.clone();
+                    let (gid, start) = (id.clone(), st.with_db(|c| c.query_row("SELECT start FROM sessions WHERE id=?1", [sid], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())).unwrap_or(0));
+                    std::thread::spawn(move || {
+                        s2.game_amd_stop(&gid);
+                        // a crash report written by Windows for this game within the session = crash
+                        std::thread::sleep(Duration::from_secs(4));
+                        let g = s2.games.lock().unwrap().iter().find(|g| g.id == gid).cloned().unwrap_or_default();
+                        if let Some(c) = crash::find_crash(&g, start, util::now_ms()) {
+                            let _ = s2.with_db(|db| {
+                                stats::mark_crashed(db, sid);
+                                Ok(())
+                            });
+                            logger::warn("games", format!("{} s'est fermé sur un crash : {}", g.name, c.summary));
+                            s2.emit("crash", &serde_json::json!({"game_id": gid, "name": g.name, "session": sid}));
+                        }
+                    });
                 }
                 st.emit("game", &serde_json::json!({"event": "stop", "id": id}));
                 let s2 = st.clone();
                 let ev = Event::GameStop(id.clone());
                 std::thread::spawn(move || automation::handle(&s2, ev));
+            }
+            // FPS measured by the AMD driver for the running game(s)
+            let sessions: Vec<i64> = st.running_games.lock().unwrap().values().copied().collect();
+            if !sessions.is_empty() && !cfg.general.simulation_mode {
+                if let Some(fps) = adlx::current_fps() {
+                    if fps > 0 {
+                        for sid in &sessions {
+                            let _ = st.with_db(|c| {
+                                stats::insert_fps(c, *sid, fps);
+                                Ok(())
+                            });
+                        }
+                    }
+                }
             }
             let rp = procs.iter().any(|(n, _)| n == "remoteplay.exe");
             if rp != rp_running {
@@ -321,12 +408,45 @@ fn monitor_loop(st: Arc<AppState>) {
             }
         }
 
+        // LibreHardwareMonitor background mode: relaunch it (task, no prompt) if it was closed
+        if cfg.hardware.lhm_background && last_lhm_check.elapsed().as_secs() >= 30 {
+            last_lhm_check = Instant::now();
+            if !util::running_process_names().iter().any(|p| p == "librehardwaremonitor.exe") && sensors::lhm::task_exists() {
+                match sensors::lhm::run_task() {
+                    Ok(()) => logger::info("hardware", "LibreHardwareMonitor relancé en arrière-plan"),
+                    Err(e) => logger::warn("hardware", format!("Relance de LibreHardwareMonitor impossible : {e}")),
+                }
+            }
+        }
+
         let poll = Duration::from_millis(cfg.hardware.poll_ms.clamp(250, 10_000));
         let el = t0.elapsed();
         if el < poll {
             std::thread::sleep(poll - el);
         }
     }
+}
+
+fn pending_amd_path() -> std::path::PathBuf {
+    util::app_data_dir().join("amd_restore.json")
+}
+
+fn save_pending_amd(m: &HashMap<String, Vec<(String, String, i32)>>) {
+    if m.is_empty() {
+        let _ = std::fs::remove_file(pending_amd_path());
+    } else {
+        let _ = std::fs::write(pending_amd_path(), serde_json::to_string(m).unwrap_or_default());
+    }
+}
+
+fn restore_pending_amd() {
+    let Ok(s) = std::fs::read_to_string(pending_amd_path()) else { return };
+    let m: HashMap<String, Vec<(String, String, i32)>> = serde_json::from_str(&s).unwrap_or_default();
+    for (_, prev) in m {
+        let errs = adlx::restore(&prev);
+        logger::info("amd", format!("Réglages AMD restés modifiés au dernier arrêt : rétablis{}", if errs.is_empty() { String::new() } else { format!(" (erreurs : {})", errs.join(", ")) }));
+    }
+    let _ = std::fs::remove_file(pending_amd_path());
 }
 
 // ============================================================ commands: general
@@ -346,6 +466,8 @@ async fn save_config(st: Shared<'_>, mut cfg: AppConfig) -> Result<(), String> {
         cfg.amd.active_profile = cur.amd.active_profile.clone();
         cfg.remote_play.active_profile = cur.remote_play.active_profile.clone();
         cfg.rgb.software.stopped = cur.rgb.software.stopped.clone();
+        cfg.hardware.lhm_background = cur.hardware.lhm_background;
+        cfg.general.setup_done = cfg.general.setup_done || cur.general.setup_done;
         cur.general.start_with_windows
     };
     config::save(&cfg)?;
@@ -483,8 +605,7 @@ fn get_static_info(st: Shared) -> StaticInfo {
 #[tauri::command]
 async fn lhm_find() -> Result<Option<String>, String> {
     blocking(|| {
-        let candidates = [r"C:\Program Files\LibreHardwareMonitor\LibreHardwareMonitor.exe", r"D:\gta6\librehardware\LibreHardwareMonitor.exe"];
-        Ok(candidates.iter().find(|p| std::path::Path::new(p).exists()).map(|s| s.to_string()))
+        Ok(components::find("lhm").map(|p| p.to_string_lossy().to_string()))
     })
     .await
 }
@@ -500,6 +621,10 @@ async fn lhm_start(st: Shared<'_>) -> Result<String, String> {
         }
         let changed = sensors::lhm::enable_web_server(&exe)?;
         let running = util::running_process_names().iter().any(|p| p == "librehardwaremonitor.exe");
+        if !running && sensors::lhm::task_exists() {
+            sensors::lhm::run_task()?;
+            return Ok("LibreHardwareMonitor démarré en arrière-plan".into());
+        }
         if running && changed {
             return Ok("Serveur web activé dans la configuration : fermez puis relancez LibreHardwareMonitor.".into());
         }
@@ -508,6 +633,74 @@ async fn lhm_start(st: Shared<'_>) -> Result<String, String> {
         }
         util::shell_runas(&exe, "")?;
         Ok("LibreHardwareMonitor démarré (validez la demande d'administrateur).".into())
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct LhmBackground {
+    enabled: bool,
+    task: bool,
+    running: bool,
+    exe: String,
+}
+
+#[tauri::command]
+async fn lhm_background_status(st: Shared<'_>) -> Result<LhmBackground, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        let c = st.cfg.lock().unwrap().hardware.clone();
+        Ok(LhmBackground {
+            enabled: c.lhm_background,
+            task: sensors::lhm::task_exists(),
+            running: util::running_process_names().iter().any(|p| p == "librehardwaremonitor.exe"),
+            exe: c.lhm_path,
+        })
+    })
+    .await
+}
+
+/// Turn background mode on (one administrator prompt to create the logon task) or off.
+#[tauri::command]
+async fn lhm_background_set(st: Shared<'_>, enable: bool) -> Result<String, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        if let Some(s) = simulated(&st, &format!("LibreHardwareMonitor en arrière-plan : {enable}")) {
+            return Ok(s);
+        }
+        let exe = st.cfg.lock().unwrap().hardware.lhm_path.clone();
+        let msg = if enable {
+            if exe.is_empty() || !std::path::Path::new(&exe).exists() {
+                return Err("LibreHardwareMonitor.exe introuvable : indiquez son emplacement dans Paramètres > Hardware".into());
+            }
+            sensors::lhm::enable_background_options(&exe)?;
+            let user = util::run_hidden("whoami.exe", &[]).map(|s| s.trim().to_string()).unwrap_or_default();
+            if user.is_empty() {
+                return Err("Utilisateur Windows introuvable".into());
+            }
+            let out = util::powershell_elevated(&sensors::lhm::install_task_script(&exe, &user), 60_000)?;
+            if !out.contains("OK") {
+                return Err(format!("Création de la tâche impossible : {}", out.trim()));
+            }
+            let running = util::running_process_names().iter().any(|p| p == "librehardwaremonitor.exe");
+            if !running {
+                sensors::lhm::run_task()?;
+            }
+            if running {
+                "Arrière-plan activé. LibreHardwareMonitor est déjà ouvert : fermez-le (Fichier > Quitter), il sera relancé caché automatiquement."
+            } else {
+                "LibreHardwareMonitor tourne maintenant en arrière-plan et démarrera avec Windows."
+            }
+        } else {
+            if sensors::lhm::task_exists() {
+                util::powershell_elevated(&sensors::lhm::uninstall_task_script(), 60_000)?;
+            }
+            "Arrière-plan désactivé (LibreHardwareMonitor reste ouvert jusqu'à sa fermeture)."
+        };
+        let mut c = st.cfg.lock().unwrap();
+        c.hardware.lhm_background = enable;
+        let _ = config::save(&c);
+        Ok(msg.to_string())
     })
     .await
 }
@@ -574,6 +767,34 @@ async fn rgbsoft_restart(st: Shared<'_>) -> Result<Vec<String>, String> {
             return Ok(vec![s]);
         }
         Ok(st.restart_rgb_software())
+    })
+    .await
+}
+
+/// "Revenir à l'éclairage d'origine": stop MY CONTROL CENTER's lighting, put each device back in
+/// its recorded (or own animated) mode and relaunch the RGB programs it had stopped.
+#[tauri::command]
+async fn rgb_restore_original(st: Shared<'_>) -> Result<Vec<String>, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        if let Some(s) = simulated(&st, "retour à l'éclairage d'origine") {
+            return Ok(vec![s]);
+        }
+        let mut report = st.rgb.restore_original().unwrap_or_else(|e| vec![format!("OpenRGB : {e}")]);
+        {
+            let mut c = st.cfg.lock().unwrap();
+            c.rgb.active_profile.clear();
+            let _ = config::save(&c);
+        }
+        if !st.cfg.lock().unwrap().rgb.software.stopped.is_empty() {
+            report.extend(st.restart_rgb_software());
+        }
+        let running: Vec<String> = rgbsoft::detect(&[]).into_iter().filter(|v| v.running).map(|v| v.label).collect();
+        if !running.is_empty() {
+            report.push(format!("{} reprend la main sur ses appareils", running.join(", ")));
+        }
+        logger::info("rgb", format!("Éclairage d'origine : {}", report.join(" · ")));
+        Ok(report)
     })
     .await
 }
@@ -804,6 +1025,270 @@ async fn game_remove_manual(st: Shared<'_>, id: String) -> Result<(), String> {
 async fn amd_status(st: Shared<'_>) -> Result<amd::AmdStatus, String> {
     let si = st.static_info.lock().unwrap().clone();
     blocking(move || Ok(amd::status(&si))).await
+}
+
+// ============================================================ commands: components
+
+#[derive(Serialize)]
+struct ComponentsState {
+    winget: bool,
+    list: Vec<components::Component>,
+}
+
+#[tauri::command]
+async fn components_status(st: Shared<'_>) -> Result<ComponentsState, String> {
+    let conf = configured_paths(&st.cfg.lock().unwrap());
+    blocking(move || Ok(ComponentsState { winget: components::winget_available(), list: components::list(&conf) })).await
+}
+
+fn configured_paths(c: &config::AppConfig) -> Vec<(&'static str, String)> {
+    vec![("lhm", c.hardware.lhm_path.clone()), ("openrgb", c.rgb.openrgb_path.clone()), ("fancontrol", c.cooling.fancontrol_path.clone())]
+}
+
+/// Point every companion program setting at where it really is on this PC
+/// (only when the configured path does not exist).
+fn adopt_component_paths(c: &mut config::AppConfig) -> bool {
+    let mut changed = false;
+    let fix = |cur: &mut String, id: &str, changed: &mut bool| {
+        if cur.is_empty() || !std::path::Path::new(cur.as_str()).exists() {
+            if let Some(p) = components::find(id) {
+                *cur = p.to_string_lossy().to_string();
+                *changed = true;
+            }
+        }
+    };
+    fix(&mut c.hardware.lhm_path, "lhm", &mut changed);
+    fix(&mut c.rgb.openrgb_path, "openrgb", &mut changed);
+    fix(&mut c.cooling.fancontrol_path, "fancontrol", &mut changed);
+    changed
+}
+
+/// Install the chosen components one by one (progress through "components" events), then point
+/// the app at what was installed.
+#[tauri::command]
+async fn components_install(st: Shared<'_>, ids: Vec<String>) -> Result<Vec<String>, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        if let Some(s) = simulated(&st, &format!("installation : {}", ids.join(", "))) {
+            return Ok(vec![s]);
+        }
+        let mut report = vec![];
+        for id in &ids {
+            st.emit("components", &serde_json::json!({ "id": id, "state": "installing" }));
+            let r = components::install(id);
+            st.emit("components", &serde_json::json!({ "id": id, "state": if r.is_ok() { "done" } else { "error" } }));
+            logger::info("setup", format!("{id} : {}", r.as_ref().map(|s| s.as_str()).unwrap_or_else(|e| e.as_str())));
+            report.push(r.unwrap_or_else(|e| e));
+        }
+        {
+            let mut c = st.cfg.lock().unwrap();
+            adopt_component_paths(&mut c);
+            let _ = config::save(&c);
+        }
+        Ok(report)
+    })
+    .await
+}
+
+/// PS Remote Play crashes in the last 7 days (Windows logs) and whether the AMD overlay hook is on.
+#[derive(Serialize)]
+struct RpCrashes {
+    count: usize,
+    last: i64,
+    module: String,
+    amd_overlay: bool,
+}
+
+#[tauri::command]
+async fn rp_crashes() -> Result<RpCrashes, String> {
+    blocking(|| {
+        let now = util::now_ms();
+        let evs: Vec<crash::CrashEvent> = crash::events(&["remoteplay.exe".to_string()], now - 7 * 86_400_000, now).into_iter().filter(|e| e.kind == "app_crash").collect();
+        let amd_overlay = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+            .open_subkey(r"Software\AMD\DVR")
+            .and_then(|k| k.get_value::<u32, _>("DvrEnabled"))
+            .map(|v| v == 1)
+            .unwrap_or(false);
+        Ok(RpCrashes { count: evs.len(), last: evs.last().map(|e| e.ts).unwrap_or(0), module: evs.last().map(|e| e.module.clone()).unwrap_or_default(), amd_overlay })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn nv_status() -> Result<nvml::NvStatus, String> {
+    blocking(|| Ok(nvml::status())).await
+}
+
+#[tauri::command]
+fn nv_open_app() -> Result<(), String> {
+    match nvml::nvidia_app() {
+        Some(p) => std::process::Command::new(p).spawn().map(|_| ()).map_err(|e| e.to_string()),
+        None => util::shell_open("https://www.nvidia.com/fr-fr/software/nvidia-app/"),
+    }
+}
+
+#[tauri::command]
+fn setup_done(st: Shared<'_>) {
+    let mut c = st.cfg.lock().unwrap();
+    c.general.setup_done = true;
+    let _ = config::save(&c);
+}
+
+// ============================================================ commands: storage
+
+#[tauri::command]
+fn storage_scan(st: Shared<'_>, root: String) -> Result<(), String> {
+    let st = st.inner().clone();
+    if !std::path::Path::new(&root).exists() {
+        return Err(format!("{root} introuvable"));
+    }
+    storage::start(root, std::sync::Arc::new(move |p: &storage::Progress| st.emit("storage", p)))
+}
+
+/// Show a file or folder selected in Explorer (never opens/runs it).
+#[tauri::command]
+fn reveal_path(path: String) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", path.replace('"', ""))).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn storage_cancel() {
+    storage::cancel();
+}
+
+#[derive(Serialize)]
+struct StorageState {
+    progress: storage::Progress,
+    summary: Option<storage::Summary>,
+}
+
+#[tauri::command]
+fn storage_state() -> StorageState {
+    StorageState { progress: storage::progress(), summary: storage::summary() }
+}
+
+#[tauri::command]
+async fn storage_children(dir: String) -> Result<Vec<storage::Entry>, String> {
+    blocking(move || Ok(storage::children(&dir))).await
+}
+
+#[tauri::command]
+async fn storage_recycle(st: Shared<'_>, paths: Vec<String>) -> Result<String, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        if let Some(s) = simulated(&st, &format!("corbeille : {} élément(s)", paths.len())) {
+            return Ok(s);
+        }
+        let freed = storage::recycle(&paths)?;
+        logger::info("storage", format!("{} élément(s) mis à la corbeille ({} Mo)", paths.len(), freed / 1_048_576));
+        Ok(format!("{} élément(s) mis à la corbeille · {:.1} Go récupérables (videz la corbeille pour libérer l'espace)", paths.len(), freed as f64 / 1_073_741_824.0))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn storage_clean_targets() -> Result<Vec<storage::CleanTarget>, String> {
+    blocking(|| Ok(storage::clean_targets())).await
+}
+
+#[tauri::command]
+async fn storage_clean(st: Shared<'_>, id: String) -> Result<String, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        if let Some(s) = simulated(&st, &format!("nettoyage {id}")) {
+            return Ok(s);
+        }
+        let freed = storage::clean(&id)?;
+        logger::info("storage", format!("Nettoyage {id} : {} Mo libérés", freed / 1_048_576));
+        Ok(format!("{:.2} Go libérés", freed as f64 / 1_073_741_824.0))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn adlx_status() -> Result<adlx::AdlxStatus, String> {
+    blocking(|| Ok(adlx::status())).await
+}
+
+/// Change one AMD setting (field: enabled | value | value2). Returns the setting as the driver now reports it.
+#[tauri::command]
+async fn adlx_set(st: Shared<'_>, id: String, field: String, value: i32) -> Result<adlx::Setting, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        if simulated(&st, &format!("AMD {id}.{field} = {value}")).is_some() {
+            return adlx::get(&id);
+        }
+        adlx::set(&id, &field, value)?;
+        logger::info("amd", format!("Réglage AMD {id}.{field} = {value}"));
+        adlx::get(&id)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn adlx_reset_shader_cache(st: Shared<'_>) -> Result<String, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        if let Some(s) = simulated(&st, "vidage du cache de shaders AMD") {
+            return Ok(s);
+        }
+        adlx::reset_shader_cache()?;
+        logger::info("amd", "Cache de shaders AMD vidé");
+        Ok("Cache de shaders vidé : il se reconstruit au prochain lancement des jeux".into())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn game_detail(st: Shared<'_>, id: String) -> Result<stats::GameDetail, String> {
+    let st = st.inner().clone();
+    blocking(move || st.with_db(|c| stats::game_detail(c, &id))).await
+}
+
+/// Crashes of this game over the last `days` days (Windows logs) + advice.
+#[tauri::command]
+async fn game_crash_analysis(st: Shared<'_>, id: String, days: i64) -> Result<crash::Analysis, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        let g = st.games.lock().unwrap().iter().find(|g| g.id == id).cloned().ok_or("Jeu introuvable")?;
+        let days = days.clamp(1, 90);
+        let windows = st.with_db(|c| Ok(stats::session_windows(c, &id, util::now_ms() - days * 86_400_000))).unwrap_or_default();
+        let crashes = crash::recent(&g, days, &windows);
+        let detail = st.with_db(|c| stats::game_detail(c, &id)).unwrap_or_default();
+        let total_vram = st.static_info.lock().unwrap().gpu_vram_mb;
+        let mx = |f: fn(&stats::GameSession) -> Option<f64>| detail.history.iter().filter_map(f).fold(None, |a: Option<f64>, v| Some(a.map_or(v, |a| a.max(v))));
+        let measured = crash::Measured {
+            max_vram_pct: mx(|s| s.max_vram).zip(total_vram).map(|(u, t)| u / t * 100.0),
+            max_hotspot: mx(|s| s.max_hotspot),
+            max_gpu_temp: mx(|s| s.max_gpu_temp),
+        };
+        let vendor = st.static_info.lock().unwrap().gpu_vendor.clone();
+        let amd_now = if vendor == "amd" { adlx::status().settings } else { vec![] };
+        // AMD Record & Stream / in-game overlay hooks into games (amdihk64.dll)
+        let overlay = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+            .open_subkey(r"Software\AMD\DVR")
+            .and_then(|k| k.get_value::<u32, _>("DvrEnabled"))
+            .map(|v| v == 1)
+            .unwrap_or(false);
+        if !crashes.is_empty() {
+            return Ok(crash::analyse(crashes, &measured, &amd_now, overlay && vendor == "amd", &vendor));
+        }
+        // Nothing tied to this game (it may not have been tracked): show the PC's driver resets.
+        let pc = crash::pc_gpu_resets(days);
+        if pc.is_empty() {
+            return Ok(crash::analyse(vec![], &measured, &amd_now, overlay && vendor == "amd", &vendor));
+        }
+        let mut a = crash::analyse(pc.clone(), &measured, &amd_now, overlay && vendor == "amd", &vendor);
+        a.diagnosis = format!(
+            "Aucun crash enregistré pendant une partie de ce jeu suivie par MY CONTROL CENTER. En revanche, le pilote graphique a planté {} fois sur le PC ces {days} derniers jours (« TDR »). Si ce jeu se fermait à ces moments-là, les conseils ci-dessous s'appliquent.",
+            pc.len()
+        );
+        a.crashes.clear();
+        a.pc_gpu_resets = pc;
+        Ok(a)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1168,24 +1653,23 @@ pub fn run() {
         restore: Mutex::new(HashMap::new()),
         auto_log: Mutex::new(VecDeque::new()),
         app: Mutex::new(None),
+        amd_restore: Mutex::new(HashMap::new()),
     });
+    // AMD settings left changed by a previous run (closed while a game was running)
+    restore_pending_amd();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(state.clone())
         .setup(move |app| {
             *state.app.lock().unwrap() = Some(app.handle().clone());
-            // first-run: find LibreHardwareMonitor
+            // adapt to this PC: find LibreHardwareMonitor, OpenRGB and FanControl wherever they are
             {
                 let mut c = state.cfg.lock().unwrap();
-                if c.hardware.lhm_path.is_empty() {
-                    for p in [r"C:\Program Files\LibreHardwareMonitor\LibreHardwareMonitor.exe", r"D:\gta6\librehardware\LibreHardwareMonitor.exe"] {
-                        if std::path::Path::new(p).exists() {
-                            c.hardware.lhm_path = p.into();
-                            let _ = config::save(&c);
-                            break;
-                        }
-                    }
+                if adopt_component_paths(&mut c) {
+                    let _ = config::save(&c);
                 }
             }
             let s1 = state.clone();
@@ -1208,10 +1692,10 @@ pub fn run() {
             get_config, save_config, export_config, import_config, reset_config, get_logs, open_target, data_dir, diagnostics,
             get_snapshot, get_recent, get_static_info, lhm_find, lhm_start,
             rgb_status, rgb_effect, rgb_stop, rgb_mode, rgb_device_color, rgb_apply_profile, rgb_start_openrgb,
-            rgbsoft_status, rgbsoft_stop, rgbsoft_restart,
+            rgbsoft_status, rgbsoft_stop, rgbsoft_restart, lhm_background_status, lhm_background_set, rgb_restore_original,
             cooling_status, cooling_switch, cooling_apply_profile, cooling_restore_safe,
             games_list, games_extra, game_launch, game_update, game_add_manual, game_remove_manual,
-            amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps,
+            amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
             wp_status, wp_control, wp_open, wp_profile,
             win_info, win_set, win_action,
             ps_status, ps_discover, ps_ping, rp_launch, rp_window, rp_profiles, rp_apply_profile, rp_run_test, rp_tests,

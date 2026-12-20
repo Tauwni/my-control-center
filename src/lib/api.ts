@@ -34,7 +34,7 @@ export interface Snapshot {
   sensors: Sensor[];
 }
 export interface MiniPoint { ts: number; cpu: number; gpu: number | null; cpu_temp: number | null; gpu_temp: number | null; ram: number; rx: number; tx: number }
-export interface StaticInfo { gpu_name: string; gpu_driver: string; gpu_driver_date: string; gpu_vram_mb: number | null; ram_speed: number | null; os: string; board: string; gateway: string }
+export interface StaticInfo { gpu_name: string; gpu_vendor: "amd" | "nvidia" | "intel" | "other" | ""; gpu_driver: string; gpu_driver_date: string; gpu_vram_mb: number | null; ram_speed: number | null; os: string; board: string; gateway: string }
 
 export interface RgbProfile { name: string; kind: string; colors: string[]; effect: string; speed: number; brightness: number; devices: string[]; openrgb_profile: string }
 export interface FanProfile { name: string; config_file: string }
@@ -44,13 +44,13 @@ export interface Trigger { kind: string; game_id: string }
 export interface Action { kind: string; value: string }
 export interface Rule { id: string; name: string; enabled: boolean; trigger: Trigger; actions: Action[]; restore_on_stop: boolean }
 export interface AppConfig {
-  general: { simulation_mode: boolean; start_with_windows: boolean; minimize_to_tray: boolean };
+  general: { simulation_mode: boolean; start_with_windows: boolean; minimize_to_tray: boolean; setup_done: boolean };
   appearance: { theme: string; primary: string; secondary: string; background: string; transparency: number; scale: number; animations: boolean; density: string };
-  hardware: { poll_ms: number; lhm_url: string; lhm_path: string; cpu_temp_alert: number; gpu_temp_alert: number; latency_host: string };
+  hardware: { poll_ms: number; lhm_url: string; lhm_path: string; cpu_temp_alert: number; gpu_temp_alert: number; latency_host: string; lhm_background: boolean };
   stats: { enabled: boolean; sample_interval_s: number; retention_days: number };
   rgb: { host: string; port: number; openrgb_path: string; profiles: RgbProfile[]; active_profile: string; software: RgbSoftwareCfg };
   cooling: { fancontrol_path: string; profiles: FanProfile[]; active_profile: string; safe_config: string };
-  games: { manual: ManualGame[]; favorites: string[]; hidden: string[]; categories: Record<string, string> };
+  games: { manual: ManualGame[]; favorites: string[]; hidden: string[]; categories: Record<string, string>; amd: Record<string, AmdSet[]> };
   amd: { profiles: AmdProfile[]; active_profile: string };
   wallpaper: { exe_path: string };
   automation: { enabled: boolean; rules: Rule[] };
@@ -71,7 +71,7 @@ export interface FcControl { name: string; identifier: string; enabled: boolean;
 export interface FcConfig { file: string; name: string; curves: FcCurve[]; controls: FcControl[]; error: string }
 export interface CoolingStatus { installed: boolean; running: boolean; exe: string; version: string; configs: FcConfig[]; config_dir: string }
 
-export interface Game { id: string; name: string; platform: string; install_dir: string; launch: string; launch_args: string; cover: string; hero: string; category: string; favorite: boolean; direct_launch: boolean }
+export interface Game { id: string; name: string; platform: string; install_dir: string; launch: string; launch_args: string; cover: string; hero: string; category: string; favorite: boolean; direct_launch: boolean; icon: string; exe_hints: string[] }
 export interface PlayTime { game_id: string; name: string; total_ms: number; sessions: number; last: number }
 export interface GameExtra { running: string[]; playtime: PlayTime[]; launches: [number, string, string][] }
 
@@ -107,3 +107,24 @@ export interface StatPoint { ts: number; cpu_load: number | null; cpu_temp: numb
 export interface Session { id: number; kind: string; game_id: string; name: string; platform: string; start: number; end: number | null; avg_cpu: number | null; avg_gpu: number | null; max_cpu_temp: number | null; max_gpu_temp: number | null }
 export interface LogEntry { ts: number; level: string; module: string; message: string }
 export interface ModuleDiag { module: string; status: "ok" | "partial" | "missing" | "error"; detail: string }
+
+// ---- AMD settings (ADLX) / game page / crash analysis
+export interface AmdSet { id: string; field: string; value: number }
+export interface AdlxSetting { id: string; supported: boolean; enabled: boolean; value: number | null; value2: number | null; min: number; max: number; step: number; error: string }
+export interface AdlxStatus { available: boolean; error: string; version: string; gpu: string; settings: AdlxSetting[] }
+export interface GameSession { id: number; start: number; end: number | null; avg_fps: number | null; low_fps: number | null; avg_gpu: number | null; max_gpu_temp: number | null; max_hotspot: number | null; max_vram: number | null; crashed: boolean }
+export interface GameDetail { total_ms: number; sessions: number; last: number | null; avg_fps: number | null; low_fps: number | null; fps_samples: number; history: GameSession[] }
+export interface CrashEvent { ts: number; kind: string; app: string; module: string; code: string; detail: string }
+export interface CrashInfo { ts: number; summary: string; events: CrashEvent[] }
+export interface Suggestion { title: string; why: string; action: "amd" | "shader_cache" | "open_adrenalin" | "open_nvidia" | "info"; amd: AmdSet[] }
+export interface CrashAnalysis { crashes: CrashInfo[]; pc_gpu_resets: CrashInfo[]; diagnosis: string; suggestions: Suggestion[] }
+
+// ---- storage analysis
+export interface StorageEntry { path: string; name: string; size: number; is_dir: boolean; modified: number; protected: boolean }
+export interface DupGroup { size: number; paths: string[] }
+export interface StorageProgress { running: boolean; phase: string; root: string; files: number; bytes: number; current: string }
+export interface StorageSummary { root: string; ts: number; elapsed_ms: number; files: number; dirs: number; bytes: number; denied: number; top_files: StorageEntry[]; top_dirs: StorageEntry[]; duplicates: DupGroup[]; dup_waste: number; types: { kind: string; bytes: number; count: number }[] }
+export interface CleanTarget { id: string; label: string; why: string; paths: string[]; size: number }
+
+/** Open the storage analysis page for a drive (handled by App). */
+export const openStorage = (mount: string) => window.dispatchEvent(new CustomEvent("mcc:storage", { detail: mount }));

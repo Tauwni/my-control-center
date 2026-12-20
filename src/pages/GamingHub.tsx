@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
+import GamePage from "./GamePage";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Bot, EyeOff, FolderOpen, Gamepad2, Heart, Play, Plus, RefreshCw, Search, Star, Trash2 } from "lucide-react";
-import { Button, Card, Empty, Field, Modal, PageHeader, StatusBadge } from "../components/ui";
+import { Gamepad2, Heart, Play, Plus, RefreshCw, Search, Star } from "lucide-react";
+import { Button, Card, Empty, Field, Modal, PageHeader } from "../components/ui";
 import { call, imgSrc, type Game, type GameExtra } from "../lib/api";
-import { dateTime, duration } from "../lib/format";
+import { dateTime } from "../lib/format";
 import { useAction, useConfig, useLoad, useToast } from "../lib/store";
 
 const PLATFORM_COLORS: Record<string, string> = {
@@ -19,7 +20,8 @@ function Cover({ g, running, onClick }: { g: Game; running: boolean; onClick: ()
       {src && !broken ? (
         <img src={src} onError={() => setBroken(true)} className={`h-full w-full ${isLogo ? "object-contain p-8" : "object-cover"}`} style={isLogo ? { background: PLATFORM_COLORS.Xbox } : undefined} loading="lazy" draggable={false} />
       ) : (
-        <div className="grid h-full w-full place-items-center p-4 text-center" style={{ background: `linear-gradient(160deg, ${PLATFORM_COLORS[g.platform] ?? "#333"}, #0b0d12)` }}>
+        <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-4 text-center" style={{ background: `radial-gradient(circle at 50% 35%, ${PLATFORM_COLORS[g.platform] ?? "#333"}cc, #0b0d12 75%)` }}>
+          {g.icon && <img src={imgSrc(g.icon)} className="h-24 w-24 object-contain drop-shadow-[0_8px_24px_rgba(0,0,0,.6)]" draggable={false} />}
           <span className="font-display text-lg font-semibold">{g.name}</span>
         </div>
       )}
@@ -39,9 +41,9 @@ function Cover({ g, running, onClick }: { g: Game; running: boolean; onClick: ()
 export default function GamingHub() {
   const { cfg, update } = useConfig();
   const { push } = useToast();
-  const { run, busy } = useAction();
+  const { run } = useAction();
   const [games, loading, , reload] = useLoad(() => call<Game[]>("games_list", { refresh: false }), []);
-  const [extra, , , reloadExtra] = useLoad(() => call<GameExtra>("games_extra"), [], 5000);
+  const [extra] = useLoad(() => call<GameExtra>("games_extra"), [], 5000);
   const [q, setQ] = useState("");
   const [platform, setPlatform] = useState("");
   const [onlyFav, setOnlyFav] = useState(false);
@@ -85,6 +87,20 @@ export default function GamingHub() {
   };
 
   const running = new Set(extra?.running ?? []);
+
+  if (sel) {
+    const live = games?.find((x) => x.id === sel.id) ?? sel;
+    return (
+      <GamePage
+        g={live}
+        running={running.has(live.id)}
+        onBack={() => setSel(null)}
+        onPatch={(p) => patch(live.id, p)}
+        onRule={() => createRule(live)}
+        onRemoved={() => { update((d) => { d.games.manual = d.games.manual.filter((m) => m.id !== live.id); }); setSel(null); refresh(); }}
+      />
+    );
+  }
 
   return (
     <>
@@ -134,43 +150,6 @@ export default function GamingHub() {
           </div>
         </Card>
       )}
-
-      <Modal open={!!sel} onClose={() => setSel(null)} title={sel?.name ?? ""} width={720}>
-        {sel && (
-          <div>
-            {sel.hero && (
-              <div className="-mx-6 -mt-2 mb-4 h-48 overflow-hidden">
-                <img src={imgSrc(sel.hero)} className="h-full w-full object-cover" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
-              </div>
-            )}
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-              <StatusBadge status="ok">{sel.platform}</StatusBadge>
-              {running.has(sel.id) && <StatusBadge status="ok">En cours d'exécution</StatusBadge>}
-              {!sel.direct_launch && <StatusBadge status="partial">Ouverture via le lanceur {sel.platform}</StatusBadge>}
-            </div>
-            <div className="mb-4 grid grid-cols-3 gap-3 text-sm">
-              <div className="rounded-lg bg-panel2/60 p-3"><div className="text-xs text-muted">Temps de jeu (mesuré ici)</div><div className="font-semibold">{playMap.get(sel.id) ? duration(playMap.get(sel.id)!.total_ms) : "—"}</div></div>
-              <div className="rounded-lg bg-panel2/60 p-3"><div className="text-xs text-muted">Sessions</div><div className="font-semibold">{playMap.get(sel.id)?.sessions ?? 0}</div></div>
-              <div className="rounded-lg bg-panel2/60 p-3"><div className="text-xs text-muted">Dernière session</div><div className="font-semibold">{playMap.get(sel.id) ? dateTime(playMap.get(sel.id)!.last) : "—"}</div></div>
-            </div>
-            <div className="mb-4 truncate text-xs text-muted selectable" title={sel.install_dir}>{sel.install_dir}</div>
-            <Field label="Catégorie">
-              <input type="text" defaultValue={sel.category} placeholder="ex. FPS, Coop, Course…" onBlur={(e) => patch(sel.id, { category: e.target.value.trim() })} />
-            </Field>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Button kind="primary" icon={<Play size={15} />} busy={busy === "launch"} onClick={() => run("launch", () => call<string>("game_launch", { id: sel.id })).then(reloadExtra)}>Jouer</Button>
-              <Button icon={<Star size={15} />} onClick={() => { patch(sel.id, { favorite: !sel.favorite }); setSel({ ...sel, favorite: !sel.favorite }); }}>{sel.favorite ? "Retirer des favoris" : "Favori"}</Button>
-              <Button icon={<Bot size={15} />} onClick={() => createRule(sel)}>Profil automatique</Button>
-              <Button kind="ghost" icon={<FolderOpen size={15} />} onClick={() => call("open_target", { target: sel.install_dir })}>Dossier</Button>
-              {sel.platform === "Manuel" ? (
-                <Button kind="danger" icon={<Trash2 size={15} />} onClick={() => call("game_remove_manual", { id: sel.id }).then(() => { update((d) => { d.games.manual = d.games.manual.filter((m) => m.id !== sel.id); }); setSel(null); refresh(); })}>Supprimer</Button>
-              ) : (
-                <Button kind="ghost" icon={<EyeOff size={15} />} onClick={() => { patch(sel.id, { hidden: true }); setSel(null); }}>Masquer</Button>
-              )}
-            </div>
-          </div>
-        )}
-      </Modal>
 
       <Modal open={adding} onClose={() => setAdding(false)} title="Ajouter un jeu manuellement">
         <div className="space-y-3">

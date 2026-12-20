@@ -28,9 +28,119 @@ pub fn init(c: &Connection) -> Result<(), String> {
          CREATE TABLE IF NOT EXISTS rp_tests(
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, profile TEXT, seconds INTEGER,
             avg_gpu REAL, avg_cpu REAL, avg_latency REAL, max_latency REAL, lost_pings INTEGER,
-            rp_gpu REAL, rp_cpu REAL, fps REAL, low_fps REAL, note TEXT);",
+            rp_gpu REAL, rp_cpu REAL, fps REAL, low_fps REAL, note TEXT);
+         CREATE TABLE IF NOT EXISTS fps(ts INTEGER, session INTEGER, fps INTEGER);
+         CREATE INDEX IF NOT EXISTS fps_session ON fps(session);",
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    // columns added after the first release (ignored when they already exist)
+    for col in ["avg_fps REAL", "low_fps REAL", "max_vram REAL", "max_hotspot REAL", "crashed INTEGER"] {
+        let _ = c.execute(&format!("ALTER TABLE sessions ADD COLUMN {col}"), []);
+    }
+    Ok(())
+}
+
+/// FPS measured by the AMD driver during a session.
+pub fn insert_fps(c: &Connection, session: i64, fps: i32) {
+    let _ = c.execute("INSERT INTO fps VALUES(?1,?2,?3)", params![crate::util::now_ms(), session, fps]);
+}
+
+/// Play sessions of a game since `since` (start, end).
+pub fn session_windows(c: &Connection, game_id: &str, since: i64) -> Vec<(i64, i64)> {
+    let now = crate::util::now_ms();
+    let Ok(mut st) = c.prepare("SELECT start, COALESCE(end, ?3) FROM sessions WHERE game_id = ?1 AND start >= ?2") else { return vec![] };
+    st.query_map(params![game_id, since, now], |r| Ok((r.get(0)?, r.get(1)?))).map(|r| r.flatten().collect()).unwrap_or_default()
+}
+
+pub fn mark_crashed(c: &Connection, session: i64) {
+    let _ = c.execute("UPDATE sessions SET crashed = 1 WHERE id = ?1", params![session]);
+}
+
+#[derive(Serialize, Default, Clone)]
+pub struct GameSession {
+    pub id: i64,
+    pub start: i64,
+    pub end: Option<i64>,
+    pub avg_fps: Option<f64>,
+    pub low_fps: Option<f64>,
+    pub avg_gpu: Option<f64>,
+    pub max_gpu_temp: Option<f64>,
+    pub max_hotspot: Option<f64>,
+    pub max_vram: Option<f64>,
+    pub crashed: bool,
+}
+
+#[derive(Serialize, Default, Clone)]
+pub struct GameDetail {
+    pub total_ms: i64,
+    pub sessions: i64,
+    pub last: Option<i64>,
+    pub avg_fps: Option<f64>,
+    pub low_fps: Option<f64>,
+    pub fps_samples: i64,
+    pub history: Vec<GameSession>,
+}
+
+pub fn game_detail(c: &Connection, game_id: &str) -> Result<GameDetail, String> {
+    let now = crate::util::now_ms();
+    let mut d = GameDetail::default();
+    c.query_row(
+        "SELECT COALESCE(SUM(COALESCE(end, ?2) - start),0), COUNT(*), MAX(start) FROM sessions WHERE game_id = ?1",
+        params![game_id, now],
+        |r| {
+            d.total_ms = r.get(0)?;
+            d.sessions = r.get(1)?;
+            d.last = r.get(2)?;
+            Ok(())
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    let _ = c.query_row(
+        "SELECT AVG(f.fps), COUNT(f.fps) FROM fps f JOIN sessions s ON s.id = f.session WHERE s.game_id = ?1 AND f.fps > 0",
+        params![game_id],
+        |r| {
+            d.avg_fps = r.get(0)?;
+            d.fps_samples = r.get(1)?;
+            Ok(())
+        },
+    );
+    d.low_fps = low_fps(c, "SELECT f.fps FROM fps f JOIN sessions s ON s.id = f.session WHERE s.game_id = ?1 AND f.fps > 0 ORDER BY f.fps", game_id);
+    let mut st = c
+        .prepare(
+            "SELECT id,start,end,avg_fps,low_fps,avg_gpu,max_gpu_temp,max_hotspot,max_vram,COALESCE(crashed,0)
+             FROM sessions WHERE game_id = ?1 ORDER BY start DESC LIMIT 30",
+        )
+        .map_err(|e| e.to_string())?;
+    d.history = st
+        .query_map(params![game_id], |r| {
+            Ok(GameSession {
+                id: r.get(0)?,
+                start: r.get(1)?,
+                end: r.get(2)?,
+                avg_fps: r.get(3)?,
+                low_fps: r.get(4)?,
+                avg_gpu: r.get(5)?,
+                max_gpu_temp: r.get(6)?,
+                max_hotspot: r.get(7)?,
+                max_vram: r.get(8)?,
+                crashed: r.get::<_, i64>(9)? != 0,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .collect();
+    Ok(d)
+}
+
+/// "1 % low": average of the slowest 1 % of the samples (at least one sample).
+fn low_fps(c: &Connection, sql: &str, arg: impl rusqlite::ToSql) -> Option<f64> {
+    let mut st = c.prepare(sql).ok()?;
+    let v: Vec<i64> = st.query_map(params![arg], |r| r.get(0)).ok()?.flatten().collect();
+    if v.is_empty() {
+        return None;
+    }
+    let n = (v.len() / 100).max(1);
+    Some(v[..n].iter().sum::<i64>() as f64 / n as f64)
 }
 
 pub fn insert_sample(c: &Connection, s: &Snapshot) -> Result<(), String> {
@@ -129,12 +239,18 @@ pub fn end_session(c: &Connection, id: i64) -> Result<(), String> {
             avg_cpu = (SELECT AVG(cpu_load) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
             avg_gpu = (SELECT AVG(gpu_load) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
             max_cpu_temp = (SELECT MAX(cpu_temp) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
-            max_gpu_temp = (SELECT MAX(gpu_temp) FROM samples WHERE ts BETWEEN sessions.start AND ?2)
+            max_gpu_temp = (SELECT MAX(gpu_temp) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
+            max_hotspot = (SELECT MAX(gpu_hotspot) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
+            max_vram = (SELECT MAX(vram_mb) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
+            avg_fps = (SELECT AVG(fps) FROM fps WHERE session = ?1 AND fps > 0)
          WHERE id = ?1",
         params![id, now],
     )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if let Some(l) = low_fps(c, "SELECT fps FROM fps WHERE session = ?1 AND fps > 0 ORDER BY fps", id) {
+        let _ = c.execute("UPDATE sessions SET low_fps = ?2 WHERE id = ?1", params![id, l]);
+    }
+    Ok(())
 }
 
 /// Sessions left open by a crash are closed at their last sample.

@@ -1,3 +1,5 @@
+import { SetupPanel } from "../components/Setup";
+import { UpdatePanel } from "../components/Updates";
 import { useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { FileDown, FileUp, FolderOpen, Plus, RotateCcw, Settings as SettingsIcon, Stethoscope, Trash2 } from "lucide-react";
@@ -51,6 +53,16 @@ export default function Settings() {
                 <Toggle checked={cfg.general.simulation_mode} onChange={(v) => u((d) => { d.general.simulation_mode = v; })} label="Mode simulation : les actions qui modifient le système sont seulement journalisées" />
                 <Toggle checked={cfg.general.start_with_windows} onChange={(v) => u((d) => { d.general.start_with_windows = v; })} label="Démarrer avec Windows (réduit)" />
               </div>
+            </Card>
+          )}
+          {cat === "general" && (
+            <Card title="Mises à jour">
+              <UpdatePanel />
+            </Card>
+          )}
+          {cat === "general" && (
+            <Card title="Programmes compagnons">
+              <SetupPanel />
             </Card>
           )}
 

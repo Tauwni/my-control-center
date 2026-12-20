@@ -1,7 +1,7 @@
 import { Cpu, ExternalLink, Fan, HardDrive, LayoutDashboard, MemoryStick, Network, Thermometer, Zap } from "lucide-react";
 import type { PageId } from "../App";
 import { Bar, Button, Card, Gauge, Notice, PageHeader, Spark, Stat, StatusBadge, type Avail } from "../components/ui";
-import { call, type ModuleDiag } from "../lib/api";
+import { call, type ModuleDiag, openStorage } from "../lib/api";
 import { bytes, num, rate, tempColor } from "../lib/format";
 import { useConfig, useLive, useLoad, useToast } from "../lib/store";
 
@@ -76,10 +76,10 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
             {snap.disks.map((d) => {
               const used = d.total - d.free;
               return (
-                <div key={d.mount}>
+                <button key={d.mount} onClick={() => openStorage(d.mount)} title="Analyser ce disque" className="block w-full rounded-lg p-1.5 text-left transition hover:bg-white/5">
                   <div className="mb-1 flex justify-between text-sm"><span>{d.mount} <span className="text-muted">{d.name}</span></span><span className="text-muted">{bytes(d.free, 0)} libres</span></div>
                   <Bar value={used} max={d.total} color={used / d.total > 0.9 ? "#ef4444" : "var(--primary)"} />
-                </div>
+                </button>
               );
             })}
           </div>

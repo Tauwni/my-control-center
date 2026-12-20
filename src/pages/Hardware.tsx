@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Cpu, HardDrive, MemoryStick, MonitorCog, Network, Play, Search } from "lucide-react";
-import { Bar, Button, Card, KV, Notice, PageHeader, Spark, Stat } from "../components/ui";
-import { call, type StaticInfo } from "../lib/api";
+import { Cpu, HardDrive, HeartPulse, MemoryStick, MonitorCog, Network, Play, Search } from "lucide-react";
+import { Bar, Button, Card, KV, PageHeader, Spark, Stat, Toggle } from "../components/ui";
+import { HealthPanel } from "../components/HealthPanel";
+import { call, openStorage, type StaticInfo } from "../lib/api";
 import { bytes, num, rate, tempColor } from "../lib/format";
 import { useAction, useConfig, useLive, useLoad } from "../lib/store";
 
@@ -11,6 +12,8 @@ export default function Hardware() {
   const { run, busy } = useAction();
   const [si] = useLoad(() => call<StaticInfo>("get_static_info"), []);
   const [filter, setFilter] = useState("");
+  const [expert, setExpert] = useState(false);
+  const [bg, , , reloadBg] = useLoad(() => call<{ enabled: boolean; task: boolean; running: boolean; exe: string }>("lhm_background_status"), [], 15000);
 
   const groups = useMemo(() => {
     const m = new Map<string, NonNullable<typeof snap>["sensors"]>();
@@ -31,21 +34,23 @@ export default function Hardware() {
     <>
       <PageHeader title="Hardware Center" subtitle="Surveillance matérielle en temps réel" icon={<Cpu />} />
 
-      <Card className="mb-[var(--gap)]" title="Sources de données" icon={<MonitorCog size={16} />}>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <Stat label="API Windows" value="Actif" accent="#22c55e" sub="CPU, RAM, disques, réseau" />
-          <Stat label="Compteurs GPU Windows" value={snap.gpu_counters_ok ? "Actif" : "Indisponible"} accent={snap.gpu_counters_ok ? "#22c55e" : "#ef4444"} sub="Charge GPU, VRAM" />
-          <Stat label="LibreHardwareMonitor" value={snap.lhm_ok ? `${snap.sensors.length} capteurs` : "Non connecté"} accent={snap.lhm_ok ? "#22c55e" : "#f59e0b"} sub="Températures, puissance, ventilateurs, fréquences GPU" />
-        </div>
-        {!snap.lhm_ok && (
-          <div className="mt-4 flex items-center justify-between gap-4">
-            <Notice kind="info">
-              LibreHardwareMonitor lit les capteurs de la carte mère et doit tourner en administrateur. Le bouton active son serveur web local (port 8085, configuration sauvegardée avant modification) puis le lance ; Windows demandera une confirmation.
-              <div className="mt-1 text-xs text-muted">Exécutable : {cfg?.hardware.lhm_path || "non trouvé — à renseigner dans Paramètres"}</div>
-            </Notice>
-            <Button kind="primary" icon={<Play size={15} />} busy={busy === "lhm"} onClick={() => run("lhm", () => call<string>("lhm_start"))}>Démarrer LHM</Button>
+      <Card className="mb-[var(--gap)]" title="Santé du PC" icon={<HeartPulse size={16} />}
+        actions={<span className={`text-xs ${snap.lhm_ok ? "text-ok" : "text-warn"}`}>{snap.lhm_ok ? `Capteurs connectés (${snap.sensors.length})` : "Capteurs détaillés non connectés"}</span>}>
+        <HealthPanel snap={snap} />
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-panel2/40 p-3">
+          <div className="min-w-0 text-sm">
+            <div className="font-medium">LibreHardwareMonitor en arrière-plan</div>
+            <div className="text-xs text-muted">
+              {bg?.task
+                ? `Activé : démarre caché avec Windows et se relance seul s'il est fermé.${bg.running ? "" : " (pas lancé pour l'instant)"}`
+                : "Lit les températures et les ventilateurs. Une seule demande administrateur, puis il tourne caché, sans fenêtre."}
+            </div>
           </div>
-        )}
+          <div className="flex items-center gap-2">
+            {!snap.lhm_ok && !bg?.task && <Button icon={<Play size={15} />} busy={busy === "lhm"} onClick={() => run("lhm", () => call<string>("lhm_start"))}>Lancer une fois</Button>}
+            <Toggle checked={!!bg?.task} disabled={busy === "lhmbg" || !cfg?.hardware.lhm_path} onChange={(v) => run("lhmbg", () => call<string>("lhm_background_set", { enable: v }), (m) => String(m)).then(reloadBg)} label="En continu" />
+          </div>
+        </div>
       </Card>
 
       <div className="grid grid-cols-12 gap-[var(--gap)]">
@@ -103,11 +108,11 @@ export default function Hardware() {
         <Card className="col-span-12 md:col-span-6 xl:col-span-4" title="Stockage" icon={<HardDrive size={16} />}>
           <div className="space-y-3">
             {snap.disks.map((d) => (
-              <div key={d.mount} className="rounded-lg bg-panel2/50 p-3">
+              <button key={d.mount} onClick={() => openStorage(d.mount)} title="Analyser ce disque" className="block w-full rounded-lg bg-panel2/50 p-3 text-left transition hover:bg-white/10">
                 <div className="flex justify-between text-sm"><span className="font-medium">{d.mount} {d.name}</span><span className="text-muted">{d.kind} · {d.fs}</span></div>
                 <div className="my-1.5"><Bar value={d.total - d.free} max={d.total} /></div>
-                <div className="flex justify-between text-xs text-muted"><span>{bytes(d.total - d.free)} utilisés</span><span>{bytes(d.free)} libres / {bytes(d.total, 0)}</span></div>
-              </div>
+                <div className="flex justify-between text-xs text-muted"><span>{bytes(d.total - d.free)} utilisés</span><span>{bytes(d.free)} libres / {bytes(d.total, 0)} · Analyser →</span></div>
+              </button>
             ))}
             {storageSensors.length > 0 ? (
               <div className="space-y-1 pt-1 text-xs">
@@ -140,11 +145,18 @@ export default function Hardware() {
 
         <Card
           className="col-span-12"
-          title="Tous les capteurs (LibreHardwareMonitor)"
+          title="Tous les capteurs (mode expert)"
           icon={<Search size={16} />}
-          actions={<input type="text" placeholder="Filtrer…" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-56" />}
+          actions={
+            <div className="flex items-center gap-3">
+              {expert && <input type="text" placeholder="Filtrer…" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-56" />}
+              <Toggle checked={expert} onChange={setExpert} label="Afficher" />
+            </div>
+          }
         >
-          {!snap.lhm_ok ? (
+          {!expert ? (
+            <p className="text-sm text-muted">Les valeurs brutes de chaque puce (tensions, fréquences, charges…). Inutile au quotidien : la carte « Santé du PC » résume l'essentiel.</p>
+          ) : !snap.lhm_ok ? (
             <p className="text-sm text-muted">Aucun capteur détaillé : LibreHardwareMonitor n'est pas connecté.</p>
           ) : (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">

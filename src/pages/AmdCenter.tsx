@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { CheckCircle2, ExternalLink, Gauge as GaugeIcon, ListChecks, Plus, Save, Timer, Trash2, XCircle, Zap } from "lucide-react";
+import { ExternalLink, Gauge as GaugeIcon, Plus, Save, SlidersHorizontal, Timer, Trash2, Zap } from "lucide-react";
+import { AmdLive } from "../components/AmdSettings";
 import { Button, Card, Field, Gauge, KV, Notice, PageHeader, Spark, StatusBadge } from "../components/ui";
 import { call, type AmdProfile, type AmdStatus, type FrameStats, type WinInfo } from "../lib/api";
 import { num, tempColor } from "../lib/format";
@@ -47,7 +48,7 @@ export default function AmdCenter() {
           </div>
           <div className="mt-5 grid grid-cols-2 gap-6">
             <KV rows={[["Fréquence GPU", num(g?.core_clock, 0, "MHz")], ["Fréquence mémoire", num(g?.mem_clock, 0, "MHz")], ["Consommation", num(g?.power, 1, "W")]]} />
-            <KV rows={[["Ventilateur", num(g?.fan_rpm, 0, "RPM")], ["Ventilateur %", num(g?.fan_percent, 0, "%")], ["Source capteurs", snap?.lhm_ok ? "LHM + Windows" : "Windows (charge, VRAM)"]]} />
+            <KV rows={[["Ventilateur", num(g?.fan_rpm, 0, "RPM")], ["Ventilateur %", num(g?.fan_percent, 0, "%")], ["Source capteurs", snap?.lhm_ok ? "LHM + pilote AMD" : g?.temp != null ? "Pilote AMD (ADLX)" : "Windows (charge, VRAM)"]]} />
           </div>
           <div className="mt-4"><Spark data={recent as unknown as Record<string, unknown>[]} k="gpu" color="var(--secondary)" max={100} height={60} /></div>
         </Card>
@@ -71,25 +72,13 @@ export default function AmdCenter() {
           ) : <p className="text-sm text-muted">Détection…</p>}
         </Card>
 
-        <Card className="col-span-12" title="Technologies Radeon de ce GPU" icon={<ListChecks size={16} />}>
-          <Notice kind="info">
-            Disponibilité d'après les listes de compatibilité publiées par AMD pour l'architecture détectée. L'état activé/désactivé de ces options est géré par AMD Software : AMD ne fournit pas d'interface publique pour le lire ou le modifier depuis une autre application (hors SDK ADLX en C++), donc cette page ne prétend pas les piloter.
-          </Notice>
-          <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
-            {(st?.features ?? []).map((f) => (
-              <div key={f.name} className="flex gap-3 rounded-xl bg-panel2/50 p-3">
-                {f.available ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-ok" /> : <XCircle size={18} className="mt-0.5 shrink-0 text-muted" />}
-                <div>
-                  <div className="text-sm font-medium">{f.name} <span className="ml-1 text-xs text-muted">· {f.control}</span></div>
-                  <div className="text-xs text-muted">{f.available ? f.detail : "Non pris en charge par ce GPU"}</div>
-                </div>
-              </div>
-            ))}
-          </div>
+        <Card className="col-span-12" title="Réglages graphiques AMD" icon={<SlidersHorizontal size={16} />}>
+          <AmdLive />
+          <p className="mt-2 text-xs text-muted">Réglages différents pour un jeu précis : Gaming Hub &gt; cliquez sur le jeu &gt; « Réglages AMD pour ce jeu » (appliqués au lancement, les vôtres reviennent à la fermeture).</p>
         </Card>
 
         <Card className="col-span-12 xl:col-span-7" title="Profils AMD" icon={<Save size={16} />} actions={<Button small icon={<Plus size={13} />} onClick={() => setEditing({ name: "Nouveau profil", power_plan: "", game_mode: true, high_perf_gpu: true, adrenalin_notes: [] })}>Nouveau</Button>}>
-          <p className="mb-3 text-xs text-muted">Un profil applique les réglages Windows documentés (mode d'alimentation, Mode Jeu, GPU hautes performances pour les jeux en cours) et rappelle les options à régler dans Adrenalin.</p>
+          <p className="mb-3 text-xs text-muted">Réglages Windows liés au jeu : mode d'alimentation, Mode Jeu, GPU hautes performances.</p>
           <div className="space-y-2">
             {cfg.amd.profiles.map((p) => (
               <div key={p.name} className={`rounded-xl border p-3 ${cfg.amd.active_profile === p.name ? "border-primary/50 bg-primary/10" : "border-line bg-panel2/50"}`}>

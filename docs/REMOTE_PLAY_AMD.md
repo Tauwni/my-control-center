@@ -45,7 +45,7 @@ Capturer la fenêtre du client (Windows.Graphics.Capture), appliquer EASU + RCAS
 
 Le cahier des charges impose des tests réels sur le client Remote Play et la RX 9060 XT. **Ils n'ont pas pu être faits** : PS Remote Play n'est pas installé sur ce PC, la PS5 était en mode repos et aucune DualSense n'était connectée.
 
-Testé : découverte de la PS5 (PS5-841, 192.168.1.24, logiciel système 14.42, mode repos), détection « client absent », affichage des profils, mesures en direct.
+Testé : découverte de la PS5 (nom, adresse IP locale, version du logiciel système, mode repos), détection « client absent », affichage des profils, mesures en direct.
 
 Pour terminer la validation :
 

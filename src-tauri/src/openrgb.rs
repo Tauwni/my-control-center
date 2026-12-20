@@ -2,7 +2,7 @@
 //! Documentation/OpenRGBSDK.md). OpenRGB must run with "SDK Server" enabled.
 //! Protocol version 3 is requested so the controller layout is stable.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
@@ -30,7 +30,7 @@ pub const COLOR_MODE_NONE: u32 = 0;
 pub const COLOR_MODE_PER_LED: u32 = 1;
 pub const COLOR_MODE_MODE_SPECIFIC: u32 = 2;
 
-#[derive(Clone, Copy, Serialize, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq, Default)]
 pub struct Rgb {
     pub r: u8,
     pub g: u8,
@@ -55,7 +55,7 @@ impl Rgb {
     }
 }
 
-#[derive(Clone, Serialize, Debug, Default)]
+#[derive(Clone, Serialize, Deserialize, Debug, Default)]
 pub struct Mode {
     pub index: usize,
     pub name: String,

@@ -53,10 +53,12 @@ pub struct General {
     pub simulation_mode: bool,
     pub start_with_windows: bool,
     pub minimize_to_tray: bool,
+    /// First-run component setup shown and closed by the user.
+    pub setup_done: bool,
 }
 impl Default for General {
     fn default() -> Self {
-        Self { simulation_mode: false, start_with_windows: false, minimize_to_tray: false }
+        Self { simulation_mode: false, start_with_windows: false, minimize_to_tray: false, setup_done: false }
     }
 }
 
@@ -96,6 +98,8 @@ pub struct HardwareCfg {
     pub cpu_temp_alert: f64,
     pub gpu_temp_alert: f64,
     pub latency_host: String,
+    /// Keep LibreHardwareMonitor running in the background (scheduled task, started at logon).
+    pub lhm_background: bool,
 }
 impl Default for HardwareCfg {
     fn default() -> Self {
@@ -106,6 +110,7 @@ impl Default for HardwareCfg {
             cpu_temp_alert: 85.0,
             gpu_temp_alert: 90.0,
             latency_host: String::new(),
+            lhm_background: false,
         }
     }
 }
@@ -261,6 +266,18 @@ pub struct GamesCfg {
     pub hidden: Vec<String>,
     /// game id -> category label
     pub categories: std::collections::HashMap<String, String>,
+    /// game id -> AMD settings applied while the game runs (restored when it closes)
+    pub amd: std::collections::HashMap<String, Vec<AmdSet>>,
+}
+
+/// One AMD (ADLX) setting: id = anti_lag, chill, boost, sharpening, rsr, afmf, frtc,
+/// enhanced_sync, vsync; field = enabled | value | value2 | mode.
+#[derive(Clone, Serialize, Deserialize, Default, Debug, PartialEq)]
+#[serde(default)]
+pub struct AmdSet {
+    pub id: String,
+    pub field: String,
+    pub value: i32,
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]

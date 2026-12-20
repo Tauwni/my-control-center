@@ -35,6 +35,33 @@ pub struct RgbEngine {
 
 pub const SOFTWARE_EFFECTS: &[&str] = &["static", "breathing", "rainbow", "wave", "cycle"];
 
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct OriginalMode {
+    pub key: String,
+    pub device: String,
+    /// None = the device was driven by a program (Direct/Custom): use its own animated mode.
+    pub mode: Option<openrgb::Mode>,
+}
+
+fn original_path() -> std::path::PathBuf {
+    crate::util::app_data_dir().join("rgb_original.json")
+}
+
+fn device_key(d: &Device) -> String {
+    format!("{}|{}|{}", d.name, d.location, d.serial)
+}
+
+pub fn is_program_mode(name: &str) -> bool {
+    matches!(name.to_ascii_lowercase().as_str(), "direct" | "custom" | "off")
+}
+
+/// The animated mode a device runs on its own (factory-like): first match in this order.
+pub fn default_mode(d: &Device) -> Option<&openrgb::Mode> {
+    ["Spectrum Cycle", "Rainbow Wave", "Color Cycle", "Rainbow", "Color Shift", "Color Wave", "Wave", "Static"]
+        .iter()
+        .find_map(|n| d.modes.iter().find(|m| m.name.eq_ignore_ascii_case(n)))
+}
+
 fn hw_mode_candidates(effect: &str) -> &'static [&'static str] {
     match effect {
         "static" => &["Static", "Direct"],
@@ -324,6 +351,65 @@ impl RgbEngine {
             m2.brightness = (a + (b - a) * brightness.min(100) as f64 / 100.0).round() as u32;
         }
         c.update_mode(d.index, m.index, &m2)
+    }
+
+    /// Before MY CONTROL CENTER writes to a device for the first time, remember the hardware mode
+    /// the device was in (mode, colors, speed, brightness). "Direct"/"Custom" are not recorded:
+    /// they only mean "driven by a program", there is nothing to restore from them.
+    pub fn capture_original_once(&self) {
+        let path = original_path();
+        let mut saved: Vec<OriginalMode> = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let Ok(mut c) = self.connect() else { return };
+        let Ok(devs) = c.devices() else { return };
+        let mut changed = false;
+        for d in &devs {
+            let key = device_key(d);
+            if saved.iter().any(|o| o.key == key) {
+                continue;
+            }
+            let Some(m) = usize::try_from(d.active_mode).ok().and_then(|i| d.modes.get(i)) else { continue };
+            let mode = if is_program_mode(&m.name) { None } else { Some(m.clone()) };
+            saved.push(OriginalMode { key, device: d.name.clone(), mode });
+            changed = true;
+        }
+        if changed {
+            let _ = std::fs::write(&path, serde_json::to_string_pretty(&saved).unwrap_or_default());
+        }
+    }
+
+    /// Put every device back as it was before MY CONTROL CENTER: the recorded hardware mode,
+    /// otherwise the device's own animated mode (the one most firmwares start with).
+    pub fn restore_original(&self) -> Result<Vec<String>, String> {
+        self.stop_effect();
+        let saved: Vec<OriginalMode> = std::fs::read_to_string(original_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let mut c = self.connect()?;
+        let devs = c.devices()?;
+        let mut report = vec![];
+        for d in &devs {
+            let rec = saved.iter().find(|o| o.key == device_key(d)).and_then(|o| o.mode.clone());
+            let target = match &rec {
+                Some(m) => d.modes.iter().find(|x| x.name == m.name).map(|x| (x, Some(m))),
+                None => default_mode(d).map(|x| (x, None)),
+            };
+            let Some((m, saved_mode)) = target else {
+                report.push(format!("{} : aucun mode autonome", d.name));
+                continue;
+            };
+            let to_write = saved_mode.cloned().map(|mut s| {
+                s.index = m.index;
+                s
+            });
+            let r = match to_write {
+                Some(s) => c.update_mode(d.index, m.index, &s),
+                None => c.update_mode(d.index, m.index, m),
+            };
+            report.push(match r {
+                Ok(()) if saved_mode.is_some() => format!("{} : réglage d'origine « {} »", d.name, m.name),
+                Ok(()) => format!("{} : mode autonome « {} »", d.name, m.name),
+                Err(e) => format!("{} : échec ({e})", d.name),
+            });
+        }
+        Ok(report)
     }
 
     pub fn apply_profile(&self, p: &RgbProfile) -> Result<Vec<String>, String> {

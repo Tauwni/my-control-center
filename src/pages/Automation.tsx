@@ -3,7 +3,7 @@ import { Bot, FlaskConical, History, Play, Plus, Trash2 } from "lucide-react";
 import { Button, Card, Confirm, Empty, Field, Notice, PageHeader, Toggle } from "../components/ui";
 import { call, type Action, type AutoEvent, type Game, type Rule, type RpProfile, type WinInfo, type WpStatus } from "../lib/api";
 import { time } from "../lib/format";
-import { useAction, useConfig, useLoad } from "../lib/store";
+import { useAction, useConfig, useGpuVendor, useLoad } from "../lib/store";
 
 const TRIGGERS: Record<string, string> = {
   game_start: "Au lancement d'un jeu",
@@ -28,6 +28,7 @@ const ACTIONS: Record<string, string> = {
 export default function Automation() {
   const { cfg, update } = useConfig();
   const { run, busy } = useAction();
+  const vendor = useGpuVendor();
   const [games] = useLoad(() => call<Game[]>("games_list", { refresh: false }), []);
   const [rp] = useLoad(() => call<RpProfile[]>("rp_profiles"), []);
   const [win] = useLoad(() => call<WinInfo>("win_info"), []);
@@ -128,7 +129,7 @@ export default function Automation() {
                           return (
                             <div key={i} className="flex gap-2">
                               <select className="w-64" value={a.kind} onChange={(e) => setA((y) => { y.kind = e.target.value; y.value = ""; })}>
-                                {Object.entries(ACTIONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                                {Object.entries(ACTIONS).filter(([k]) => k !== "amd_profile" || vendor === "amd" || a.kind === k).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                               </select>
                               {opts ? (
                                 <select className="flex-1" value={a.value} onChange={(e) => setA((y) => { y.value = e.target.value; })}>

@@ -1,17 +1,24 @@
 import { useState } from "react";
-import { AlertTriangle, Lightbulb, Palette, Play, Plus, Power, RefreshCw, Save, Square, Trash2 } from "lucide-react";
-import { Button, Card, Confirm, Empty, Field, Notice, PageHeader, Slider, StatusBadge, Toggle } from "../components/ui";
+import { AlertTriangle, Check, Lightbulb, Palette, Pencil, Play, Plus, Power, RefreshCw, Save, Sparkles, Square, Trash2, Undo2 } from "lucide-react";
+import { Button, Card, Confirm, Empty, Notice, PageHeader, Slider, StatusBadge, Toggle } from "../components/ui";
 import { call, type RgbDevice, type RgbProfile, type RgbStatus, type RgbVendor } from "../lib/api";
 import { useAction, useConfig, useLoad } from "../lib/store";
 
-const EFFECTS: { id: string; label: string; note?: string; disabled?: boolean }[] = [
-  { id: "static", label: "Static" },
-  { id: "breathing", label: "Breathing" },
-  { id: "rainbow", label: "Rainbow" },
-  { id: "wave", label: "Wave" },
-  { id: "cycle", label: "Color Cycle" },
-  { id: "reactive", label: "Reactive", disabled: true, note: "Réaction aux touches : nécessite d'écouter le clavier globalement, non implémenté. Le mode matériel « Reactive » de la souris Razer reste disponible par appareil." },
+const EFFECTS: { id: string; label: string; hint: string }[] = [
+  { id: "static", label: "Fixe", hint: "Une seule couleur, sans animation." },
+  { id: "breathing", label: "Respiration", hint: "La couleur s'allume et s'éteint doucement." },
+  { id: "rainbow", label: "Arc-en-ciel", hint: "Toutes les couleurs défilent en même temps." },
+  { id: "wave", label: "Vague", hint: "Vos couleurs se déplacent d'un appareil à l'autre." },
+  { id: "cycle", label: "Cycle", hint: "Passe d'une de vos couleurs à la suivante." },
 ];
+
+const PROFILE_HINTS: Record<string, string> = {
+  Desktop: "Violet fixe, sobre",
+  Gaming: "Vague rouge / violet",
+  Night: "Très faible, pour la nuit",
+  Performance: "Rouge qui respire",
+  "PlayStation Remote Play": "Bleu PlayStation",
+};
 
 const hex = (c: { r: number; g: number; b: number }) => `#${[c.r, c.g, c.b].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
 
@@ -70,8 +77,7 @@ function OtherSoftware({ onChange }: { onChange: () => void }) {
       actions={<Button small kind="ghost" icon={<RefreshCw size={13} />} busy={loading} onClick={reload}>Actualiser</Button>}
     >
       <p className="mb-3 text-xs text-muted">
-        Deux logiciels qui pilotent le même appareil se battent pour les couleurs (clignotements, réglages écrasés). Choisissez ceux que MY CONTROL CENTER peut arrêter.
-        Rien n'est désinstallé ni désactivé : leurs services gardent leur démarrage normal et reviennent de toute façon au prochain démarrage de Windows.
+        Deux logiciels sur le même appareil = couleurs qui clignotent. Cochez ceux que MY CONTROL CENTER peut fermer (rien n'est désinstallé, ils reviennent au prochain démarrage).
       </p>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 2xl:grid-cols-3">
         {present.map((v) => (
@@ -128,13 +134,20 @@ export default function RgbStudio() {
   const [brightness, setBrightness] = useState(100);
   const [devices, setDevices] = useState<string[]>([]);
   const [newName, setNewName] = useState("");
+  const [showDevices, setShowDevices] = useState(false);
 
   if (!cfg) return null;
   const deviceNames = [...new Set(st?.devices.map((d) => d.name) ?? [])];
-  const eff = EFFECTS.find((e) => e.id === effect)!;
+  const eff = EFFECTS.find((e) => e.id === effect) ?? EFFECTS[0];
+  const ok = !!st?.connected;
+  const now = st?.effect_running
+    ? `Effet animé en cours (${EFFECTS.find((e) => e.id === st.effect_running)?.label ?? st.effect_running})`
+    : cfg.rgb.active_profile
+      ? `Profil « ${cfg.rgb.active_profile} »`
+      : "Éclairage d'origine (MY CONTROL CENTER ne pilote rien)";
 
   const apply = () =>
-    run("apply", () => call<string[]>("rgb_effect", { effect, colors, speed, brightness, devices }), (r) => r.join(" · "));
+    run("apply", () => call<string[]>("rgb_effect", { effect, colors, speed, brightness, devices }), (r) => r.join(" · ")).then(reload);
 
   const saveProfile = () => {
     const name = newName.trim();
@@ -157,11 +170,14 @@ export default function RgbStudio() {
     }
   };
 
+  const applyProfile = (p: RgbProfile) =>
+    run("p:" + p.name, () => call<string[]>("rgb_apply_profile", { name: p.name }), () => `${p.name} appliqué`).then(() => { update((d) => { d.rgb.active_profile = p.name; }); reload(); });
+
   return (
     <>
       <PageHeader
         title="RGB Studio"
-        subtitle="Moteur OpenRGB (SDK réseau)"
+        subtitle={ok ? `${st!.devices.length} appareils pilotés via OpenRGB` : "Éclairage de vos appareils"}
         icon={<Palette />}
         actions={
           <>
@@ -171,33 +187,80 @@ export default function RgbStudio() {
         }
       />
 
-      <div className="mb-[var(--gap)] flex flex-wrap items-center gap-2">
-        {st && (st.connected ? <StatusBadge status="ok">Connecté — protocole {st.protocol}</StatusBadge> : <StatusBadge status={st.openrgb_running ? "error" : "missing"}>{st.openrgb_running ? "OpenRGB lancé mais SDK injoignable" : "OpenRGB non lancé"}</StatusBadge>)}
-        {st?.connected && <StatusBadge status="ok">{st.devices.length} appareils</StatusBadge>}
-        {st?.effect_running && <StatusBadge status="experimental">Effet logiciel actif : {st.effect_running}</StatusBadge>}
-      </div>
-
-      {st && !st.connected && (
-        <div className="mb-[var(--gap)]"><Notice kind="warn" title="OpenRGB indisponible">{st.error}. Lancez OpenRGB avec le serveur SDK (onglet SDK Server &gt; Start Server, ou le bouton ci-dessus).</Notice></div>
+      {st && !ok && (
+        <div className="mb-[var(--gap)]"><Notice kind="warn" title="OpenRGB n'est pas joignable">Lancez OpenRGB (bouton en haut) : c'est lui qui parle à vos appareils.</Notice></div>
       )}
-      <OtherSoftware onChange={reload} />
 
-      <div className="grid grid-cols-12 gap-[var(--gap)]">
-        <Card className="col-span-12 xl:col-span-5" title="Effets" icon={<Lightbulb size={16} />}>
-          <div className="mb-4 grid grid-cols-3 gap-2">
-            {EFFECTS.map((e) => (
-              <button
-                key={e.id}
-                disabled={e.disabled}
-                onClick={() => setEffect(e.id)}
-                className={`rounded-xl border px-3 py-2.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${effect === e.id ? "border-primary bg-primary/15" : "border-line bg-panel2 hover:bg-white/10"}`}
-              >
-                {e.label}
-              </button>
+      {/* 1. What is on now + the two safe exits */}
+      <Card className="mb-[var(--gap)]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="text-xs uppercase tracking-wider text-muted">En ce moment</div>
+            <div className="mt-0.5 font-display text-lg font-semibold">{now}</div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Confirm
+              kind="primary"
+              text="Revenir à l'éclairage d'avant MY CONTROL CENTER ? Les effets de l'application s'arrêtent, chaque appareil reprend son mode d'origine (ou son animation intégrée) et les logiciels RGB arrêtés par l'application sont relancés."
+              onConfirm={() => run("orig", () => call<string[]>("rgb_restore_original"), () => "Éclairage d'origine rétabli").then(() => { update((d) => { d.rgb.active_profile = ""; }); reload(); })}
+            >
+              {(o) => <Button kind="primary" icon={<Undo2 size={15} />} busy={busy === "orig"} disabled={!ok} onClick={o}>Éclairage d'origine</Button>}
+            </Confirm>
+            <Button kind="danger" icon={<Power size={15} />} disabled={!ok} onClick={() => run("off", () => call<string[]>("rgb_effect", { effect: "static", colors: ["#000000"], speed: 0, brightness: 0, devices: [] }), () => "Éclairage éteint").then(reload)}>Tout éteindre</Button>
+          </div>
+        </div>
+      </Card>
+
+      {/* 2. One-click profiles */}
+      <Card className="mb-[var(--gap)]" title="Profils en un clic" icon={<Sparkles size={16} />}>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          {cfg.rgb.profiles.map((p) => {
+            const active = cfg.rgb.active_profile === p.name;
+            const bg = p.colors.length > 1 ? `linear-gradient(120deg, ${p.colors.join(", ")})` : p.colors[0] ?? "#333";
+            return (
+              <div key={p.name} className={`group relative overflow-hidden rounded-xl border ${active ? "border-primary shadow-[var(--glow)]" : "border-line"}`}>
+                <button disabled={!ok || busy === "p:" + p.name} onClick={() => applyProfile(p)} className="block w-full text-left disabled:opacity-50">
+                  <div className="h-14" style={{ background: bg, opacity: Math.max(0.35, p.brightness / 100) }} />
+                  <div className="bg-panel2/80 p-3">
+                    <div className="flex items-center gap-2 truncate font-medium">{p.name}{active && <Check size={14} className="text-ok" />}</div>
+                    <div className="truncate text-xs text-muted">{PROFILE_HINTS[p.name] ?? (p.kind === "software" ? EFFECTS.find((e) => e.id === p.effect)?.label ?? p.effect : p.kind === "static" ? "Couleur fixe" : p.kind)}</div>
+                  </div>
+                </button>
+                <div className="absolute right-1.5 top-1.5 hidden gap-1 group-hover:flex">
+                  <button title="Modifier dans l'éditeur" className="rounded-md bg-black/60 p-1" onClick={() => loadProfile(p)}><Pencil size={12} /></button>
+                  <button title="Supprimer" className="rounded-md bg-black/60 p-1" onClick={() => update((d) => { d.rgb.profiles = d.rgb.profiles.filter((x) => x.name !== p.name); })}><Trash2 size={12} /></button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {st && st.openrgb_profiles.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted">Profils OpenRGB :</span>
+            {st.openrgb_profiles.map((n) => (
+              <Button key={n} small onClick={() => {
+                const name = `OpenRGB : ${n}`;
+                update((d) => {
+                  if (!d.rgb.profiles.some((p) => p.name === name)) d.rgb.profiles.push({ name, kind: "openrgb", colors: [], effect: "", speed: 50, brightness: 100, devices: [], openrgb_profile: n });
+                }).then(() => run("orp", () => call<string[]>("rgb_apply_profile", { name })));
+              }}>{n}</Button>
             ))}
           </div>
-          {eff.note && <div className="mb-3"><Notice kind="info">{eff.note}</Notice></div>}
-          <Field label="Couleurs">
+        )}
+      </Card>
+
+      {/* 3. Custom effect */}
+      <Card className="mb-[var(--gap)]" title="Créer mon éclairage" icon={<Lightbulb size={16} />}>
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <div>
+            <div className="mb-2 text-xs text-muted">1. Choisissez un effet</div>
+            <div className="grid grid-cols-5 gap-2">
+              {EFFECTS.map((e) => (
+                <button key={e.id} onClick={() => setEffect(e.id)} className={`rounded-xl border px-2 py-2.5 text-sm transition ${effect === e.id ? "border-primary bg-primary/15" : "border-line bg-panel2 hover:bg-white/10"}`}>{e.label}</button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted">{eff.hint}</p>
+            <div className="mb-2 mt-4 text-xs text-muted">2. Vos couleurs</div>
             <div className="flex flex-wrap items-center gap-2">
               {colors.map((c, i) => (
                 <div key={i} className="relative">
@@ -207,86 +270,58 @@ export default function RgbStudio() {
               ))}
               {colors.length < 6 && <Button small kind="ghost" icon={<Plus size={13} />} onClick={() => setColors([...colors, "#ffffff"])} />}
             </div>
-          </Field>
-          <div className="mt-4 space-y-3">
-            {effect !== "static" && <Slider label="Vitesse" value={speed} onChange={setSpeed} unit="%" />}
-            <Slider label="Luminosité" value={brightness} onChange={setBrightness} unit="%" />
           </div>
-          <div className="mt-4">
-            <Field label="Appareils (aucun coché = tous)">
-              <div className="flex flex-wrap gap-2">
-                {deviceNames.map((n) => (
-                  <button key={n} onClick={() => setDevices(devices.includes(n) ? devices.filter((x) => x !== n) : [...devices, n])} className={`rounded-lg border px-2.5 py-1 text-xs ${devices.includes(n) ? "border-primary bg-primary/15" : "border-line text-muted"}`}>{n}</button>
-                ))}
-              </div>
-            </Field>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Button kind="primary" icon={<Play size={15} />} disabled={!st?.connected || eff.disabled} busy={busy === "apply"} onClick={apply}>Appliquer</Button>
-            <Button icon={<Square size={15} />} onClick={() => run("stop", () => call("rgb_stop"), () => "Effet arrêté").then(reload)}>Arrêter l'effet</Button>
-            <Button kind="danger" icon={<Power size={15} />} disabled={!st?.connected} onClick={() => run("off", () => call<string[]>("rgb_effect", { effect: "static", colors: ["#000000"], speed: 0, brightness: 0, devices }), () => "Éclairage éteint")}>Éteindre</Button>
-          </div>
-          <p className="mt-3 text-xs text-muted">Les effets animés sont calculés par l'application (≈30 images/s) sur les appareils en mode « Direct » ; les autres reçoivent leur mode matériel le plus proche. Ils s'arrêtent si l'application est fermée.</p>
-        </Card>
-
-        <Card className="col-span-12 xl:col-span-7" title="Profils" icon={<Save size={16} />}>
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            {cfg.rgb.profiles.map((p) => (
-              <div key={p.name} className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${cfg.rgb.active_profile === p.name ? "border-primary/50 bg-primary/10" : "border-line bg-panel2/50"}`}>
-                <button className="min-w-0 text-left" onClick={() => loadProfile(p)} title="Charger dans l'éditeur">
-                  <div className="truncate font-medium">{p.name}</div>
-                  <div className="flex items-center gap-1.5 text-xs text-muted">
-                    {p.colors.map((c, i) => <span key={i} className="inline-block h-3 w-3 rounded-full" style={{ background: c }} />)}
-                    <span>{p.kind === "software" ? p.effect : p.kind}{p.devices.length ? ` · ${p.devices.length} app.` : ""}</span>
-                  </div>
-                </button>
-                <div className="flex shrink-0 gap-1">
-                  <Button small kind="primary" busy={busy === "p:" + p.name} disabled={!st?.connected} onClick={() => run("p:" + p.name, () => call<string[]>("rgb_apply_profile", { name: p.name }), (r) => `${p.name} : ${r.length} appareil(s)`)}>Appliquer</Button>
-                  <Button small kind="ghost" icon={<Trash2 size={13} />} onClick={() => update((d) => { d.rgb.profiles = d.rgb.profiles.filter((x) => x.name !== p.name); })} />
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex gap-2">
-            <input type="text" className="flex-1" placeholder="Nom du nouveau profil (réglages de l'éditeur)" value={newName} onChange={(e) => setNewName(e.target.value)} />
-            <Button icon={<Save size={15} />} disabled={!newName.trim()} onClick={saveProfile}>Enregistrer</Button>
-          </div>
-          {st && st.openrgb_profiles.length > 0 && (
-            <div className="mt-4">
-              <div className="mb-2 text-xs text-muted">Profils enregistrés dans OpenRGB</div>
-              <div className="flex flex-wrap gap-2">
-                {st.openrgb_profiles.map((n) => (
-                  <Button key={n} small onClick={() => {
-                    const name = `OpenRGB : ${n}`;
-                    update((d) => {
-                      if (!d.rgb.profiles.some((p) => p.name === name)) d.rgb.profiles.push({ name, kind: "openrgb", colors: [], effect: "", speed: 50, brightness: 100, devices: [], openrgb_profile: n });
-                    }).then(() => run("orp", () => call<string[]>("rgb_apply_profile", { name })));
-                  }}>{n}</Button>
-                ))}
-              </div>
+          <div>
+            <div className="mb-2 text-xs text-muted">3. Réglages</div>
+            <div className="space-y-3">
+              {effect !== "static" && <Slider label="Vitesse" value={speed} onChange={setSpeed} unit="%" />}
+              <Slider label="Luminosité" value={brightness} onChange={setBrightness} unit="%" />
             </div>
-          )}
-          <p className="mt-3 text-xs text-muted">Profils par jeu : Automation Center &gt; règle « au lancement d'un jeu » &gt; action « Profil RGB ».</p>
-        </Card>
-
-        <Card className="col-span-12" title="Appareils détectés" icon={<Palette size={16} />}>
-          {!st?.devices.length ? (
-            <Empty title={st?.connected ? "OpenRGB ne signale aucun appareil" : "Pas de connexion à OpenRGB"} icon={<AlertTriangle size={28} />} />
-          ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {st.devices.map((d) => (
-                <DeviceCard
-                  key={d.index}
-                  d={d}
-                  busy={busy === `d${d.index}`}
-                  onMode={(mode) => run(`d${d.index}`, () => call<string>("rgb_mode", { device: d.index, mode, colors, speed, brightness })).then(reload)}
-                  onColor={(color) => run(`d${d.index}`, () => call<string>("rgb_device_color", { device: d.index, color })).then(reload)}
-                />
+            <div className="mb-2 mt-4 text-xs text-muted">Sur quels appareils ? (rien de coché = tous)</div>
+            <div className="flex flex-wrap gap-2">
+              {deviceNames.map((n) => (
+                <button key={n} onClick={() => setDevices(devices.includes(n) ? devices.filter((x) => x !== n) : [...devices, n])} className={`rounded-lg border px-2.5 py-1 text-xs ${devices.includes(n) ? "border-primary bg-primary/15" : "border-line text-muted"}`}>{n}</button>
               ))}
             </div>
-          )}
-        </Card>
-      </div>
+          </div>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+          <Button kind="primary" icon={<Play size={15} />} disabled={!ok} busy={busy === "apply"} onClick={apply}>Essayer</Button>
+          {st?.effect_running && <Button icon={<Square size={15} />} onClick={() => run("stop", () => call("rgb_stop"), () => "Animation arrêtée (les LED gardent la dernière couleur)").then(reload)}>Arrêter l'animation</Button>}
+          <div className="ml-auto flex gap-2">
+            <input type="text" className="w-56" placeholder="Nom du profil" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            <Button icon={<Save size={15} />} disabled={!newName.trim()} onClick={saveProfile}>Enregistrer en profil</Button>
+          </div>
+        </div>
+        {effect !== "static" && <p className="mt-2 text-xs text-muted">Les animations tournent tant que MY CONTROL CENTER est ouvert.</p>}
+      </Card>
+
+      <OtherSoftware onChange={reload} />
+
+      {/* 4. Per device (advanced) */}
+      <Card
+        title="Appareil par appareil"
+        icon={<Palette size={16} />}
+        actions={<Toggle checked={showDevices} onChange={setShowDevices} label="Afficher" />}
+      >
+        {!showDevices ? (
+          <p className="text-sm text-muted">Pour régler une couleur ou un mode intégré sur un seul appareil (clavier, souris, RAM, carte mère…).</p>
+        ) : !st?.devices.length ? (
+          <Empty title={ok ? "OpenRGB ne signale aucun appareil" : "Pas de connexion à OpenRGB"} icon={<AlertTriangle size={28} />} />
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {st.devices.map((d) => (
+              <DeviceCard
+                key={d.index}
+                d={d}
+                busy={busy === `d${d.index}`}
+                onMode={(mode) => run(`d${d.index}`, () => call<string>("rgb_mode", { device: d.index, mode, colors, speed, brightness })).then(reload)}
+                onColor={(color) => run(`d${d.index}`, () => call<string>("rgb_device_color", { device: d.index, color })).then(reload)}
+              />
+            ))}
+          </div>
+        )}
+      </Card>
     </>
   );
 }

@@ -94,3 +94,67 @@ fn live_misc() {
     println!("PS discovery: {:?}", playstation::discover("", 1500));
     println!("rgb status conflicts: {:?}", rgb::RgbEngine::new("127.0.0.1", 6742).status().conflicts);
 }
+
+/// Read-only: lists the AMD settings ADLX exposes (nothing is changed).
+#[test]
+#[ignore]
+fn live_adlx_read_only() {
+    let st = mcc_lib::adlx::status();
+    println!("available={} err={} version={} gpu={}", st.available, st.error, st.version, st.gpu);
+    for s in &st.settings {
+        println!("{:14} sup={} en={} v={:?} v2={:?} range={}..{} step {} {}", s.id, s.supported, s.enabled, s.value, s.value2, s.min, s.max, s.step, s.error);
+    }
+    println!("fps={:?}", mcc_lib::adlx::current_fps());
+    println!("metrics={:?}", mcc_lib::adlx::gpu_metrics());
+}
+
+/// Writes back the CURRENT values (no real change) to validate the write path.
+#[test]
+#[ignore]
+fn live_adlx_rewrite_same_values() {
+    let ids: Vec<String> = mcc_lib::adlx::IDS.iter().map(|s| s.to_string()).collect();
+    let before = mcc_lib::adlx::snapshot(&ids);
+    println!("snapshot: {before:?}");
+    let errs = mcc_lib::adlx::restore(&before);
+    println!("errors: {errs:?}");
+    let after = mcc_lib::adlx::snapshot(&ids);
+    assert_eq!(before, after, "values changed!");
+}
+
+#[test]
+#[ignore]
+fn live_crashes() {
+    let games = mcc_lib::games::scan(&Default::default());
+    for g in games.iter().filter(|g| g.name.contains("Forza") || g.name.contains("PEAK")) {
+        println!("{} hints={:?}", g.name, g.exe_hints);
+        for c in mcc_lib::crash::recent(g, 14, &[]) {
+            println!("  {} {} ({} evts)", c.ts, c.summary, c.events.len());
+        }
+    }
+}
+
+/// Read-only scan of C:\ (nothing deleted).
+#[test]
+#[ignore]
+fn live_storage_scan() {
+    use std::sync::Arc;
+    mcc_lib::storage::start("C:\\".into(), Arc::new(|_p: &mcc_lib::storage::Progress| {})).unwrap();
+    while mcc_lib::storage::progress().running {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    let s = mcc_lib::storage::summary().unwrap();
+    println!("{} files, {} dirs, {:.1} GB, denied {}, {} ms", s.files, s.dirs, s.bytes as f64 / 1e9, s.denied, s.elapsed_ms);
+    for d in s.top_dirs.iter().take(8) { println!("  dir {:>8.2} GB {} prot={}", d.size as f64 / 1e9, d.path, d.protected); }
+    for f in s.top_files.iter().take(5) { println!("  file {:>8.2} GB {}", f.size as f64 / 1e9, f.path); }
+    println!("dups: {} groups, waste {:.2} GB", s.duplicates.len(), s.dup_waste as f64 / 1e9);
+    for d in s.duplicates.iter().take(3) { println!("  {:.1} MB x{} {:?}", d.size as f64 / 1e6, d.paths.len(), d.paths); }
+    for t in s.types.iter().take(5) { println!("  {} {:.1} GB", t.kind, t.bytes as f64 / 1e9); }
+    for t in mcc_lib::storage::clean_targets() { println!("  clean {} {:.2} GB", t.label, t.size as f64 / 1e9); }
+}
+
+#[test]
+#[ignore]
+fn live_components() {
+    println!("winget={}", mcc_lib::components::winget_available());
+    for c in mcc_lib::components::list(&[]) { println!("{} installed={} {}", c.id, c.installed, c.path); }
+}

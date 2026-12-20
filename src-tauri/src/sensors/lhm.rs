@@ -149,27 +149,92 @@ pub fn fetch(url: &str) -> Result<Vec<Sensor>, String> {
 
 /// Enable the web server in LibreHardwareMonitor.config (takes effect at next LHM start).
 pub fn enable_web_server(lhm_exe: &str) -> Result<bool, String> {
+    set_options(lhm_exe, &[("runWebServerMenuItem", "true")])
+}
+
+/// Background mode: web server on, start minimized, minimize to the notification area,
+/// closing the window only hides it. Returns true when the file changed.
+pub fn enable_background_options(lhm_exe: &str) -> Result<bool, String> {
+    set_options(lhm_exe, &[("runWebServerMenuItem", "true"), ("startMinMenuItem", "true"), ("minTrayMenuItem", "true"), ("minCloseMenuItem", "true")])
+}
+
+/// Set `<add key="k" value="v" />` entries in LibreHardwareMonitor.config (backup made once).
+pub fn set_options(lhm_exe: &str, opts: &[(&str, &str)]) -> Result<bool, String> {
     let cfg = std::path::Path::new(lhm_exe).with_file_name("LibreHardwareMonitor.config");
-    let s = std::fs::read_to_string(&cfg).map_err(|e| format!("{}: {e}", cfg.display()))?;
-    if s.contains("key=\"runWebServerMenuItem\" value=\"true\"") {
+    let s = std::fs::read_to_string(&cfg).unwrap_or_else(|_| "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<configuration>\n  <appSettings>\n  </appSettings>\n</configuration>\n".into());
+    let new = apply_options(&s, opts);
+    if new == s {
         return Ok(false);
     }
     let backup = cfg.with_extension("config.mcc-backup");
-    if !backup.exists() {
+    if !backup.exists() && cfg.exists() {
         let _ = std::fs::write(&backup, &s);
     }
-    let new = if s.contains("key=\"runWebServerMenuItem\"") {
-        s.replace("key=\"runWebServerMenuItem\" value=\"false\"", "key=\"runWebServerMenuItem\" value=\"true\"")
-    } else {
-        s.replacen("<appSettings>", "<appSettings>\n    <add key=\"runWebServerMenuItem\" value=\"true\" />", 1)
-    };
     std::fs::write(&cfg, new).map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+pub fn apply_options(s: &str, opts: &[(&str, &str)]) -> String {
+    let mut out = s.to_string();
+    for (k, v) in opts {
+        let prefix = format!("key=\"{k}\" value=\"");
+        if let Some(i) = out.find(&prefix) {
+            let start = i + prefix.len();
+            if let Some(end) = out[start..].find('"') {
+                out.replace_range(start..start + end, v);
+            }
+        } else {
+            out = out.replacen("<appSettings>", &format!("<appSettings>\n    <add key=\"{k}\" value=\"{v}\" />"), 1);
+        }
+    }
+    out
+}
+
+pub const TASK_NAME: &str = r"\MyControlCenter\LibreHardwareMonitor";
+
+/// Does the background task exist? (schtasks /Query works without admin)
+pub fn task_exists() -> bool {
+    crate::util::run_hidden("schtasks.exe", &["/Query", "/TN", TASK_NAME]).is_ok()
+}
+
+/// Start LibreHardwareMonitor through the task: runs elevated, no prompt.
+pub fn run_task() -> Result<(), String> {
+    crate::util::run_hidden("schtasks.exe", &["/Run", "/TN", TASK_NAME]).map(|_| ())
+}
+
+/// PowerShell (run elevated once) creating the logon task: highest privileges, no time limit,
+/// also on battery, for this user only.
+pub fn install_task_script(lhm_exe: &str, user: &str) -> String {
+    let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let dir = std::path::Path::new(lhm_exe).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    format!(
+        "$a = New-ScheduledTaskAction -Execute {exe} -WorkingDirectory {dir}; \
+         $t = New-ScheduledTaskTrigger -AtLogOn -User {user}; $t.Delay = 'PT15S'; \
+         $p = New-ScheduledTaskPrincipal -UserId {user} -LogonType Interactive -RunLevel Highest; \
+         $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew; \
+         Register-ScheduledTask -TaskPath '\\MyControlCenter\\' -TaskName 'LibreHardwareMonitor' -Action $a -Trigger $t -Principal $p -Settings $s -Description 'Capteurs pour MY CONTROL CENTER' -Force | Out-Null; 'OK'",
+        exe = q(lhm_exe),
+        dir = q(&dir),
+        user = q(user)
+    )
+}
+
+pub fn uninstall_task_script() -> String {
+    "Unregister-ScheduledTask -TaskPath '\\MyControlCenter\\' -TaskName 'LibreHardwareMonitor' -Confirm:$false; 'OK'".into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn config_options() {
+        let s = "<configuration>\n  <appSettings>\n    <add key=\"runWebServerMenuItem\" value=\"false\" />\n  </appSettings>\n</configuration>";
+        let o = apply_options(s, &[("runWebServerMenuItem", "true"), ("minTrayMenuItem", "true")]);
+        assert!(o.contains("key=\"runWebServerMenuItem\" value=\"true\""));
+        assert!(o.contains("key=\"minTrayMenuItem\" value=\"true\""));
+        assert_eq!(apply_options(&o, &[("minTrayMenuItem", "true")]), o);
+        assert!(install_task_script(r"D:\x y\L'H.exe", "PC\\User").contains("'D:\\x y\\L''H.exe'"));
+    }
     #[test]
     fn parses_values() {
         assert_eq!(parse_value("45,3 °C"), (Some(45.3), "°C".into()));

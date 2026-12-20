@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { call, isTauri, type AppConfig, type MiniPoint, type Snapshot } from "./api";
+import { call, isTauri, type AppConfig, type MiniPoint, type Snapshot, type StaticInfo } from "./api";
 
 // ---------------------------------------------------------------- toasts
 
@@ -135,6 +135,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
       listen<{ event: string; name?: string }>("game", (e) => {
         if (e.payload.event === "start" && e.payload.name) push("info", `Jeu détecté : ${e.payload.name}`);
       }),
+      listen<{ game_id: string; name: string }>("crash", (e) =>
+        push("warn", `${e.payload.name} s'est fermé sur un crash. Gaming Hub > ${e.payload.name} > « Analyser les crashs » pour voir quoi régler.`),
+      ),
     ];
     return () => { un.forEach((p) => p.then((f) => f())); };
   }, [push]);
@@ -192,4 +195,21 @@ export function useAction() {
     }
   }, [push]);
   return { run, busy };
+}
+
+/** GPU maker of this PC ("" while the system info is still loading). */
+let vendorCache = "";
+export function useGpuVendor(): string {
+  const [v, setV] = useState(vendorCache);
+  useEffect(() => {
+    if (vendorCache) return;
+    let stop = false;
+    const tick = () => call<StaticInfo>("get_static_info").then((si) => {
+      if (stop) return;
+      if (si?.gpu_vendor) { vendorCache = si.gpu_vendor; setV(si.gpu_vendor); } else setTimeout(tick, 2000);
+    });
+    tick();
+    return () => { stop = true; };
+  }, []);
+  return v;
 }

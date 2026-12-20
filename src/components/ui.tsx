@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, FlaskConical, Info, Loader2, XCircle } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, YAxis } from "recharts";
 import { NA } from "../lib/format";
@@ -140,12 +140,26 @@ export function Gauge({ value, max = 100, label, unit = "%", color = "var(--prim
   const c = 2 * Math.PI * r;
   const v = value === null || value === undefined ? null : Math.max(0, Math.min(max, value));
   const frac = v === null ? 0 : v / max;
+  // The glow uses a filter with a fixed region covering the whole dial: the default region
+  // follows the arc's bounding box and visibly cut the glow ("square" edges).
+  const fid = `glow${useId().replace(/:/g, "")}`;
   return (
     <div className="flex flex-col items-center gap-1">
       <div className="relative" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox="0 0 100 100" className="-rotate-90">
+        <svg width={size} height={size} viewBox="0 0 100 100" className="-rotate-90" overflow="visible">
+          <defs>
+            <filter id={fid} filterUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="2.6" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
           <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="8" />
-          <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${c * frac} ${c}`} style={{ transition: "stroke-dasharray .6s ease", filter: `drop-shadow(0 0 6px ${color})` }} />
+          {frac > 0 && (
+            <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${c * frac} ${c}`} filter={`url(#${fid})`} style={{ transition: "stroke-dasharray .6s ease" }} />
+          )}
         </svg>
         <div className="absolute inset-0 grid place-items-center">
           <span className="font-display text-xl font-semibold tabular-nums">{v === null ? NA : `${Math.round(v)}`}<span className="text-xs text-muted">{v === null ? "" : unit}</span></span>

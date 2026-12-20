@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
-  Activity, Bot, Cpu, Fan, FlaskConical, Gamepad2, Gauge, Image, LayoutDashboard, Monitor, Palette, Settings as SettingsIcon, X, Zap,
+  Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, Image, LayoutDashboard, Minus, Monitor, Palette, Settings as SettingsIcon, Square, X, Zap,
 } from "lucide-react";
-import { useConfig, useLive, useToast } from "./lib/store";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useConfig, useGpuVendor, useLive, useToast } from "./lib/store";
+import NvidiaCenter from "./pages/NvidiaCenter";
 import { isTauri } from "./lib/api";
 import Dashboard from "./pages/Dashboard";
 import Hardware from "./pages/Hardware";
@@ -16,6 +18,9 @@ import PlayStation from "./pages/PlayStation";
 import Automation from "./pages/Automation";
 import Statistics from "./pages/Statistics";
 import Settings from "./pages/Settings";
+import StorageAnalyzer from "./pages/StorageAnalyzer";
+import { FirstRun } from "./components/Setup";
+import { UpdateBanner } from "./components/Updates";
 
 export type PageId = "dashboard" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "settings";
 
@@ -42,11 +47,46 @@ function PsIcon() {
   );
 }
 
+/** Window title bar drawn by the app (the Windows one is hidden): drag zone + minimize / maximize / close. */
+function TitleBar({ title }: { title: string }) {
+  const [max, setMax] = useState(false);
+  useEffect(() => {
+    if (!isTauri) return;
+    const w = getCurrentWindow();
+    const sync = () => w.isMaximized().then(setMax).catch(() => undefined);
+    sync();
+    const un = w.onResized(sync);
+    return () => { un.then((f) => f()); };
+  }, []);
+  const act = (fn: (w: ReturnType<typeof getCurrentWindow>) => Promise<void>) => () => { if (isTauri) fn(getCurrentWindow()).catch(() => undefined); };
+  const btn = "grid h-full w-12 place-items-center text-muted transition hover:bg-white/10 hover:text-fg";
+  return (
+    <div className="flex h-9 shrink-0 select-none items-stretch border-b border-line bg-black/30" data-tauri-drag-region>
+      <div className="pointer-events-none flex items-center px-4 text-xs text-muted" data-tauri-drag-region>{title}</div>
+      <div className="flex-1" data-tauri-drag-region />
+      <button className={btn} title="Réduire" onClick={act((w) => w.minimize())}><Minus size={15} /></button>
+      <button className={btn} title={max ? "Restaurer" : "Agrandir"} onClick={act((w) => w.toggleMaximize())}>{max ? <Copy size={13} className="-scale-x-100" /> : <Square size={13} />}</button>
+      <button className={`${btn} hover:!bg-red-600 hover:!text-white`} title="Fermer" onClick={act((w) => w.close())}><X size={16} /></button>
+    </div>
+  );
+}
+
 export default function App() {
-  const [page, setPage] = useState<PageId>("dashboard");
+  const [page, setPageRaw] = useState<PageId>("dashboard");
+  const [storageRoot, setStorageRoot] = useState<string | null>(null);
+  const setPage = (p: PageId) => { setStorageRoot(null); setPageRaw(p); };
   const { cfg } = useConfig();
+  // any page can open the storage analysis: window.dispatchEvent(new CustomEvent("mcc:storage", { detail: "C:\\" }))
+  useEffect(() => {
+    const h = (e: Event) => setStorageRoot((e as CustomEvent<string>).detail);
+    window.addEventListener("mcc:storage", h);
+    return () => window.removeEventListener("mcc:storage", h);
+  }, []);
   const { snap, rpRunning } = useLive();
   const { toasts, dismiss } = useToast();
+  const vendor = useGpuVendor();
+  // The GPU page follows the graphics card: AMD Center, NVIDIA Center, or nothing (Intel / other).
+  const nav = NAV.filter((n) => n.id !== "amd" || vendor === "amd" || vendor === "nvidia").map((n) => (n.id === "amd" && vendor === "nvidia" ? { ...n, label: "NVIDIA Center" } : n));
 
   const pages: Record<PageId, ReactNode> = {
     dashboard: <Dashboard go={setPage} />,
@@ -54,7 +94,7 @@ export default function App() {
     cooling: <Cooling />,
     rgb: <RgbStudio />,
     gaming: <GamingHub />,
-    amd: <AmdCenter />,
+    amd: vendor === "nvidia" ? <NvidiaCenter /> : <AmdCenter />,
     wallpaper: <WallpaperStudio />,
     windows: <WindowsManager />,
     playstation: <PlayStation />,
@@ -64,7 +104,10 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full flex-col">
+    <TitleBar title={`MY CONTROL CENTER — ${storageRoot ? `Analyse du disque ${storageRoot.replace(/\\$/, "")}` : nav.find((n) => n.id === page)?.label ?? ""}`} />
+    {isTauri && <UpdateBanner />}
+    <div className="flex min-h-0 flex-1">
       <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-black/20 backdrop-blur-xl">
         <div className="flex items-center gap-3 px-5 pb-6 pt-6">
           <div className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-primary to-secondary shadow-[var(--glow)]">
@@ -76,7 +119,7 @@ export default function App() {
           </div>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <button
               key={n.id}
               onClick={() => setPage(n.id)}
@@ -104,8 +147,9 @@ export default function App() {
         </div>
       </aside>
 
+      {isTauri && <FirstRun />}
       <main className="relative flex-1 overflow-y-auto">
-        <div key={page} className="mx-auto max-w-[1500px] px-8 py-7 fade-in">{cfg || !isTauri ? pages[page] : null}</div>
+        <div key={page + (storageRoot ?? "")} className="mx-auto max-w-[1500px] px-8 py-7 fade-in">{cfg || !isTauri ? (storageRoot ? <StorageAnalyzer root={storageRoot} onBack={() => setStorageRoot(null)} /> : pages[page]) : null}</div>
       </main>
 
       <div className="pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[380px] flex-col gap-2">
@@ -121,6 +165,7 @@ export default function App() {
           </div>
         ))}
       </div>
+    </div>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { Activity, Download, FlaskConical, Gamepad, Maximize2, MonitorPlay, Rada
 import { Button, Card, Confirm, Empty, Field, KV, Notice, PageHeader, StatusBadge, Tabs, Toggle } from "../components/ui";
 import { call, type Console, type PsStatus, type RpProfile, type RpTest } from "../lib/api";
 import { dateTime, num } from "../lib/format";
-import { useAction, useConfig, useLive, useLoad } from "../lib/store";
+import { useAction, useConfig, useGpuVendor, useLive, useLoad } from "../lib/store";
 
 type Tab = "console" | "remote" | "optimizer";
 
@@ -64,9 +64,20 @@ function RemoteTab() {
   const { run, busy } = useAction();
   const { cfg } = useConfig();
   const [st, , , reload] = useLoad(() => call<PsStatus>("ps_status"), [], 3000);
+  const [cr] = useLoad(() => call<{ count: number; last: number; module: string; amd_overlay: boolean }>("rp_crashes"), []);
   const rp = st?.remote_play;
   return (
     <div className="grid grid-cols-12 gap-[var(--gap)]">
+      {cr && cr.count > 0 && (
+        <div className="col-span-12">
+          <Notice kind="warn" title={`Remote Play s'est fermé tout seul ${cr.count} fois cette semaine`}>
+            <p>Windows a enregistré un plantage de RemotePlay.exe (accès mémoire invalide) environ 20 s après le lancement, au moment où la page de connexion Sony s'affiche. Le PC et MY CONTROL CENTER ne sont pas en cause : ça arrive aussi en lançant Remote Play seul.</p>
+            {cr.amd_overlay && <p className="mt-1">Piste n°1 sur ce PC : l'overlay d'AMD Software (Enregistrement &amp; diffusion) s'injecte dans Remote Play. Dans AMD Software : <b>Paramètres &gt; Préférences &gt; Overlay en jeu → désactivé</b> et <b>Enregistrement &amp; diffusion → désactivé</b>, puis relancez Remote Play.</p>}
+            <p className="mt-1">Si ça continue : réinstallez PS Remote Play (dernière version) et mettez à jour Microsoft Edge WebView2.</p>
+            {cr.amd_overlay && <div className="mt-2"><Button small onClick={() => call("amd_open_adrenalin")}>Ouvrir AMD Software</Button></div>}
+          </Notice>
+        </div>
+      )}
       <Card className="col-span-12 xl:col-span-7" title="PS Remote Play" icon={<MonitorPlay size={16} />}>
         {!rp ? <p className="text-sm text-muted">Détection…</p> : !rp.installed ? (
           <div className="space-y-3">
@@ -215,10 +226,11 @@ function OptimizerTab() {
 
 export default function PlayStation() {
   const [tab, setTab] = useState<Tab>("console");
+  const amd = useGpuVendor() === "amd";
   return (
     <>
-      <PageHeader title="PlayStation Center" subtitle="PS5, PS Remote Play et Remote Play AMD Optimizer" icon={<Gamepad />} />
-      <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: "console", label: "Console" }, { id: "remote", label: "Remote Play" }, { id: "optimizer", label: "AMD Optimizer" }]} />
+      <PageHeader title="PlayStation Center" subtitle={amd ? "PS5, PS Remote Play et Remote Play AMD Optimizer" : "PS5 et PS Remote Play"} icon={<Gamepad />} />
+      <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: "console", label: "Console" }, { id: "remote", label: "Remote Play" }, ...(amd ? [{ id: "optimizer" as Tab, label: "AMD Optimizer" }] : [])]} />
       {tab === "console" && <ConsoleTab />}
       {tab === "remote" && <RemoteTab />}
       {tab === "optimizer" && <OptimizerTab />}

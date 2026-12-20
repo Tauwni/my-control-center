@@ -295,8 +295,16 @@ fn get_config(st: Shared) -> AppConfig {
 }
 
 #[tauri::command]
-async fn save_config(st: Shared<'_>, cfg: AppConfig) -> Result<(), String> {
-    let old_autostart = st.cfg.lock().unwrap().general.start_with_windows;
+async fn save_config(st: Shared<'_>, mut cfg: AppConfig) -> Result<(), String> {
+    let old_autostart = {
+        // "active profile" fields are runtime state owned by the backend: never overwritten by the UI copy.
+        let cur = st.cfg.lock().unwrap();
+        cfg.rgb.active_profile = cur.rgb.active_profile.clone();
+        cfg.cooling.active_profile = cur.cooling.active_profile.clone();
+        cfg.amd.active_profile = cur.amd.active_profile.clone();
+        cfg.remote_play.active_profile = cur.remote_play.active_profile.clone();
+        cur.general.start_with_windows
+    };
     config::save(&cfg)?;
     st.rgb.set_endpoint(&cfg.rgb.host, cfg.rgb.port);
     if old_autostart != cfg.general.start_with_windows && simulated(&st, "démarrage avec Windows").is_none() {
@@ -359,6 +367,11 @@ async fn diagnostics(st: Shared<'_>) -> Result<Vec<ModuleDiag>, String> {
     let st = st.inner().clone();
     blocking(move || {
         let cfg = st.cfg.lock().unwrap().clone();
+        // At startup the first measurement may not exist yet: wait for it (max 5 s).
+        for _ in 0..50 {
+            if st.snap.lock().unwrap().cpu.threads > 0 { break; }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         let snap = st.snap.lock().unwrap().clone();
         let si = st.static_info.lock().unwrap().clone();
         let procs = util::running_process_names();
@@ -998,6 +1011,11 @@ async fn automation_test(st: Shared<'_>, id: String) -> Result<Vec<String>, Stri
     blocking(move || {
         let rule = st.cfg.lock().unwrap().automation.rules.iter().find(|r| r.id == id).cloned().ok_or("Règle introuvable")?;
         let (r, _) = automation::run_actions(&st, &rule.actions, false);
+        let simulated = st.cfg.lock().unwrap().general.simulation_mode;
+        logger::info("automation", &format!("Test manuel « {} » : {}", rule.name, r.join(" · ")));
+        let mut l = st.auto_log.lock().unwrap();
+        l.push_front(AutoEvent { ts: util::now_ms(), rule: rule.name.clone(), event: "test manuel".into(), results: r.clone(), simulated });
+        l.truncate(200);
         Ok(r)
     })
     .await

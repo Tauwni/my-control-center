@@ -85,7 +85,7 @@ pub fn status(si: &crate::sensors::StaticInfo) -> AmdStatus {
         rdna_gen: gen,
         driver_version: si.gpu_driver.clone(),
         driver_date: si.gpu_driver_date.clone(),
-        adrenalin_version: if adrenalin_installed { file_version(ADRENALIN_EXE) } else { String::new() },
+        adrenalin_version: if adrenalin_installed { file_version(ADRENALIN_EXE).split(';').next().unwrap_or("").trim().to_string() } else { String::new() },
         adrenalin_installed,
         presentmon_available: Path::new(PRESENTMON_EXE).exists(),
         features: if is_amd { features_for(gen) } else { vec![] },

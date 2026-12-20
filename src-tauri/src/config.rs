@@ -1,0 +1,427 @@
+//! Persistent JSON configuration (%APPDATA%\MyControlCenter\config.json).
+//! Every field has a default so older / partial files always load.
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppConfig {
+    pub general: General,
+    pub appearance: Appearance,
+    pub hardware: HardwareCfg,
+    pub stats: StatsCfg,
+    pub rgb: RgbCfg,
+    pub cooling: CoolingCfg,
+    pub games: GamesCfg,
+    pub amd: AmdCfg,
+    pub wallpaper: WallpaperCfg,
+    pub automation: AutomationCfg,
+    pub remote_play: RemotePlayCfg,
+    pub notifications: NotificationsCfg,
+    pub dashboard_shortcuts: Vec<Shortcut>,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            general: General::default(),
+            appearance: Appearance::default(),
+            hardware: HardwareCfg::default(),
+            stats: StatsCfg::default(),
+            rgb: RgbCfg::default(),
+            cooling: CoolingCfg::default(),
+            games: GamesCfg::default(),
+            amd: AmdCfg::default(),
+            wallpaper: WallpaperCfg::default(),
+            automation: AutomationCfg::default(),
+            remote_play: RemotePlayCfg::default(),
+            notifications: NotificationsCfg::default(),
+            dashboard_shortcuts: vec![
+                Shortcut { label: "Gestionnaire des tâches".into(), target: "taskmgr.exe".into() },
+                Shortcut { label: "Paramètres d'affichage".into(), target: "ms-settings:display".into() },
+                Shortcut { label: "Son".into(), target: "ms-settings:sound".into() },
+            ],
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct General {
+    /// When true, every action that changes the system is only logged.
+    pub simulation_mode: bool,
+    pub start_with_windows: bool,
+    pub minimize_to_tray: bool,
+}
+impl Default for General {
+    fn default() -> Self {
+        Self { simulation_mode: false, start_with_windows: false, minimize_to_tray: false }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub theme: String,
+    pub primary: String,
+    pub secondary: String,
+    pub background: String,
+    pub transparency: f32,
+    pub scale: f32,
+    pub animations: bool,
+    pub density: String,
+}
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            theme: "dark".into(),
+            primary: "#ff3b5c".into(),
+            secondary: "#7c5cff".into(),
+            background: "#0b0d12".into(),
+            transparency: 0.85,
+            scale: 1.0,
+            animations: true,
+            density: "comfortable".into(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HardwareCfg {
+    pub poll_ms: u64,
+    pub lhm_url: String,
+    pub lhm_path: String,
+    pub cpu_temp_alert: f64,
+    pub gpu_temp_alert: f64,
+    pub latency_host: String,
+}
+impl Default for HardwareCfg {
+    fn default() -> Self {
+        Self {
+            poll_ms: 1000,
+            lhm_url: "http://127.0.0.1:8085/data.json".into(),
+            lhm_path: String::new(),
+            cpu_temp_alert: 85.0,
+            gpu_temp_alert: 90.0,
+            latency_host: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatsCfg {
+    pub enabled: bool,
+    pub sample_interval_s: u64,
+    pub retention_days: u32,
+}
+impl Default for StatsCfg {
+    fn default() -> Self {
+        Self { enabled: true, sample_interval_s: 10, retention_days: 90 }
+    }
+}
+
+/// One saved RGB state, applied to every device or to listed devices.
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct RgbProfile {
+    pub name: String,
+    /// "static" | "hardware" | "software" | "off" | "openrgb"
+    pub kind: String,
+    /// static color / effect colors, "#rrggbb"
+    pub colors: Vec<String>,
+    /// software effect name (breathing, rainbow, wave, cycle) or hardware mode name
+    pub effect: String,
+    pub speed: u32,
+    pub brightness: u32,
+    /// Empty = all devices. Otherwise device names.
+    pub devices: Vec<String>,
+    /// For kind == "openrgb": name of an OpenRGB .orp profile.
+    pub openrgb_profile: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RgbCfg {
+    pub host: String,
+    pub port: u16,
+    pub openrgb_path: String,
+    pub profiles: Vec<RgbProfile>,
+    pub active_profile: String,
+}
+impl Default for RgbCfg {
+    fn default() -> Self {
+        let p = |name: &str, kind: &str, colors: &[&str], effect: &str, speed: u32, br: u32| RgbProfile {
+            name: name.into(),
+            kind: kind.into(),
+            colors: colors.iter().map(|s| s.to_string()).collect(),
+            effect: effect.into(),
+            speed,
+            brightness: br,
+            devices: vec![],
+            openrgb_profile: String::new(),
+        };
+        Self {
+            host: "127.0.0.1".into(),
+            port: 6742,
+            openrgb_path: r"C:\Program Files\OpenRGB\OpenRGB.exe".into(),
+            profiles: vec![
+                p("Desktop", "static", &["#7c5cff"], "", 50, 100),
+                p("Gaming", "software", &["#ff3b5c", "#7c5cff"], "wave", 60, 100),
+                p("Night", "static", &["#200010"], "", 50, 25),
+                p("Performance", "software", &["#ff0000"], "breathing", 70, 100),
+                p("PlayStation Remote Play", "software", &["#0070d1", "#ffffff"], "breathing", 40, 100),
+            ],
+            active_profile: String::new(),
+        }
+    }
+}
+
+/// A fan profile = a FanControl configuration file to switch to.
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct FanProfile {
+    pub name: String,
+    /// Absolute path of the FanControl .json configuration.
+    pub config_file: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CoolingCfg {
+    pub fancontrol_path: String,
+    pub profiles: Vec<FanProfile>,
+    pub active_profile: String,
+    /// Configuration used by "restaurer la configuration sûre".
+    pub safe_config: String,
+}
+impl Default for CoolingCfg {
+    fn default() -> Self {
+        Self {
+            fancontrol_path: r"C:\Program Files (x86)\FanControl\FanControl.exe".into(),
+            profiles: vec![],
+            active_profile: String::new(),
+            safe_config: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ManualGame {
+    pub id: String,
+    pub name: String,
+    pub exe: String,
+    pub args: String,
+    pub cover: String,
+    pub category: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct GamesCfg {
+    pub manual: Vec<ManualGame>,
+    pub favorites: Vec<String>,
+    pub hidden: Vec<String>,
+    /// game id -> category label
+    pub categories: std::collections::HashMap<String, String>,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AmdProfile {
+    pub name: String,
+    /// Windows power plan GUID to activate ("" = unchanged)
+    pub power_plan: String,
+    /// Windows Game Mode on/off (None = unchanged)
+    pub game_mode: Option<bool>,
+    /// Ask Windows to run the games of this profile on the high-performance GPU.
+    pub high_perf_gpu: bool,
+    /// Checklist of Adrenalin settings to set by hand (Adrenalin has no public API for them).
+    pub adrenalin_notes: Vec<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AmdCfg {
+    pub profiles: Vec<AmdProfile>,
+    pub active_profile: String,
+}
+impl Default for AmdCfg {
+    fn default() -> Self {
+        let p = |name: &str, plan: &str, gm: Option<bool>, notes: &[&str]| AmdProfile {
+            name: name.into(),
+            power_plan: plan.into(),
+            game_mode: gm,
+            high_perf_gpu: true,
+            adrenalin_notes: notes.iter().map(|s| s.to_string()).collect(),
+        };
+        Self {
+            profiles: vec![
+                p("Silencieux", "a1841308-3541-4fab-bc81-f71556f20b4a", Some(true), &["Radeon Chill : activé (ex. 60-90 FPS)", "Limite de FPS proche de la fréquence de l'écran"]),
+                p("Équilibré", "381b4222-f694-41f0-9685-ff5bb260df2e", Some(true), &["Radeon Anti-Lag : activé", "FSR / RSR : selon le jeu"]),
+                p("Performance", "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", Some(true), &["Radeon Anti-Lag : activé", "Radeon Boost : activé si supporté", "AMD Fluid Motion Frames : selon le jeu"]),
+            ],
+            active_profile: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WallpaperCfg {
+    pub exe_path: String,
+}
+impl Default for WallpaperCfg {
+    fn default() -> Self {
+        Self { exe_path: r"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe".into() }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(default)]
+pub struct Trigger {
+    /// game_start | game_stop | remoteplay_start | remoteplay_stop
+    pub kind: String,
+    /// For game triggers: specific game id, or "" for any game.
+    pub game_id: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Action {
+    /// rgb_profile | rgb_off | fan_profile | wallpaper_pause | wallpaper_play |
+    /// wallpaper_open | power_plan | amd_profile | rp_profile | notify
+    pub kind: String,
+    pub value: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Rule {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub trigger: Trigger,
+    pub actions: Vec<Action>,
+    /// Restore the previous state when the matching stop event happens.
+    pub restore_on_stop: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutomationCfg {
+    pub enabled: bool,
+    pub rules: Vec<Rule>,
+}
+impl Default for AutomationCfg {
+    fn default() -> Self {
+        let a = |k: &str, v: &str| Action { kind: k.into(), value: v.into() };
+        Self {
+            enabled: true,
+            rules: vec![
+                Rule {
+                    id: "default-game".into(),
+                    name: "Tout jeu : profil Gaming".into(),
+                    enabled: false,
+                    trigger: Trigger { kind: "game_start".into(), game_id: String::new() },
+                    actions: vec![a("rgb_profile", "Gaming"), a("wallpaper_pause", "")],
+                    restore_on_stop: true,
+                },
+                Rule {
+                    id: "default-remoteplay".into(),
+                    name: "Remote Play : ambiance PlayStation".into(),
+                    enabled: false,
+                    trigger: Trigger { kind: "remoteplay_start".into(), game_id: String::new() },
+                    actions: vec![a("rgb_profile", "PlayStation Remote Play"), a("rp_profile", "Low Latency")],
+                    restore_on_stop: true,
+                },
+            ],
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemotePlayCfg {
+    pub exe_path: String,
+    pub ps5_ip: String,
+    pub active_profile: String,
+}
+impl Default for RemotePlayCfg {
+    fn default() -> Self {
+        Self {
+            exe_path: r"C:\Program Files (x86)\Sony\PS Remote Play\RemotePlay.exe".into(),
+            ps5_ip: String::new(),
+            active_profile: "Balanced".into(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotificationsCfg {
+    pub temp_alerts: bool,
+    pub automation_toasts: bool,
+}
+impl Default for NotificationsCfg {
+    fn default() -> Self {
+        Self { temp_alerts: true, automation_toasts: true }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Shortcut {
+    pub label: String,
+    pub target: String,
+}
+
+pub fn config_path() -> PathBuf {
+    crate::util::app_data_dir().join("config.json")
+}
+
+pub fn load() -> AppConfig {
+    let p = config_path();
+    match std::fs::read_to_string(&p) {
+        Ok(s) => match serde_json::from_str::<AppConfig>(&s) {
+            Ok(c) => c,
+            Err(e) => {
+                // Keep the broken file for inspection, start from defaults.
+                let _ = std::fs::copy(&p, p.with_extension("json.broken"));
+                crate::logger::error("config", format!("Configuration illisible, valeurs par défaut utilisées: {e}"));
+                AppConfig::default()
+            }
+        },
+        Err(_) => AppConfig::default(),
+    }
+}
+
+pub fn save(cfg: &AppConfig) -> Result<(), String> {
+    let p = config_path();
+    let tmp = p.with_extension("json.tmp");
+    let s = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, s).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn partial_config_loads_with_defaults() {
+        let c: AppConfig = serde_json::from_str(r#"{"general":{"simulation_mode":true}}"#).unwrap();
+        assert!(c.general.simulation_mode);
+        assert_eq!(c.rgb.port, 6742);
+        assert_eq!(c.rgb.profiles.len(), 5);
+    }
+    #[test]
+    fn roundtrip() {
+        let c = AppConfig::default();
+        let s = serde_json::to_string(&c).unwrap();
+        let back: AppConfig = serde_json::from_str(&s).unwrap();
+        assert_eq!(back.automation.rules.len(), c.automation.rules.len());
+    }
+}

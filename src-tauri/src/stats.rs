@@ -1,0 +1,304 @@
+//! Statistics Center storage (SQLite, %APPDATA%\MyControlCenter\stats.db).
+
+use crate::sensors::Snapshot;
+use rusqlite::{params, Connection};
+use serde::Serialize;
+
+pub fn open() -> Result<Connection, String> {
+    let path = crate::util::app_data_dir().join("stats.db");
+    let c = Connection::open(path).map_err(|e| e.to_string())?;
+    init(&c)?;
+    Ok(c)
+}
+
+pub fn init(c: &Connection) -> Result<(), String> {
+    c.execute_batch(
+        "PRAGMA journal_mode=WAL;
+         CREATE TABLE IF NOT EXISTS samples(
+            ts INTEGER PRIMARY KEY,
+            cpu_load REAL, cpu_temp REAL, cpu_power REAL, cpu_clock REAL,
+            gpu_load REAL, gpu_temp REAL, gpu_hotspot REAL, gpu_power REAL, gpu_clock REAL,
+            ram_pct REAL, vram_mb REAL, net_rx REAL, net_tx REAL, latency REAL);
+         CREATE TABLE IF NOT EXISTS sessions(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL, game_id TEXT, name TEXT, platform TEXT,
+            start INTEGER NOT NULL, end INTEGER,
+            avg_cpu REAL, avg_gpu REAL, max_cpu_temp REAL, max_gpu_temp REAL);
+         CREATE TABLE IF NOT EXISTS launches(ts INTEGER, game_id TEXT, name TEXT);
+         CREATE TABLE IF NOT EXISTS rp_tests(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, profile TEXT, seconds INTEGER,
+            avg_gpu REAL, avg_cpu REAL, avg_latency REAL, max_latency REAL, lost_pings INTEGER,
+            rp_gpu REAL, rp_cpu REAL, fps REAL, low_fps REAL, note TEXT);",
+    )
+    .map_err(|e| e.to_string())
+}
+
+pub fn insert_sample(c: &Connection, s: &Snapshot) -> Result<(), String> {
+    let avg_clock = if s.cpu.freq_mhz.is_empty() { None } else { Some(s.cpu.freq_mhz.iter().sum::<u64>() as f64 / s.cpu.freq_mhz.len() as f64) };
+    c.execute(
+        "INSERT OR REPLACE INTO samples VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+        params![
+            s.ts, s.cpu.load, s.cpu.temp, s.cpu.power, avg_clock,
+            s.gpu.load, s.gpu.temp, s.gpu.hotspot, s.gpu.power, s.gpu.core_clock,
+            s.ram.percent, s.gpu.vram_used_mb, s.net_rx_bps, s.net_tx_bps, s.latency_ms
+        ],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+pub fn purge(c: &Connection, retention_days: u32) -> Result<usize, String> {
+    let limit = crate::util::now_ms() - retention_days as i64 * 86_400_000;
+    c.execute("DELETE FROM samples WHERE ts < ?1", params![limit]).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize, Default, Clone)]
+pub struct Point {
+    pub ts: i64,
+    pub cpu_load: Option<f64>,
+    pub cpu_temp: Option<f64>,
+    pub cpu_power: Option<f64>,
+    pub gpu_load: Option<f64>,
+    pub gpu_temp: Option<f64>,
+    pub gpu_power: Option<f64>,
+    pub ram_pct: Option<f64>,
+    pub vram_mb: Option<f64>,
+    pub cpu_clock: Option<f64>,
+    pub gpu_clock: Option<f64>,
+}
+
+/// Averages over buckets of `bucket_ms` between `from` and `to`.
+pub fn history(c: &Connection, from: i64, to: i64, bucket_ms: i64) -> Result<Vec<Point>, String> {
+    let b = bucket_ms.max(1000);
+    let mut st = c
+        .prepare(
+            "SELECT (ts / ?3) * ?3 AS b, AVG(cpu_load), AVG(cpu_temp), AVG(cpu_power), AVG(gpu_load), AVG(gpu_temp),
+                    AVG(gpu_power), AVG(ram_pct), AVG(vram_mb), AVG(cpu_clock), AVG(gpu_clock)
+             FROM samples WHERE ts BETWEEN ?1 AND ?2 GROUP BY b ORDER BY b",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = st
+        .query_map(params![from, to, b], |r| {
+            Ok(Point {
+                ts: r.get(0)?,
+                cpu_load: r.get(1)?,
+                cpu_temp: r.get(2)?,
+                cpu_power: r.get(3)?,
+                gpu_load: r.get(4)?,
+                gpu_temp: r.get(5)?,
+                gpu_power: r.get(6)?,
+                ram_pct: r.get(7)?,
+                vram_mb: r.get(8)?,
+                cpu_clock: r.get(9)?,
+                gpu_clock: r.get(10)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(rows.flatten().collect())
+}
+
+#[derive(Serialize, Default, Clone)]
+pub struct Session {
+    pub id: i64,
+    pub kind: String,
+    pub game_id: String,
+    pub name: String,
+    pub platform: String,
+    pub start: i64,
+    pub end: Option<i64>,
+    pub avg_cpu: Option<f64>,
+    pub avg_gpu: Option<f64>,
+    pub max_cpu_temp: Option<f64>,
+    pub max_gpu_temp: Option<f64>,
+}
+
+pub fn start_session(c: &Connection, kind: &str, game_id: &str, name: &str, platform: &str) -> Result<i64, String> {
+    c.execute(
+        "INSERT INTO sessions(kind, game_id, name, platform, start) VALUES(?1,?2,?3,?4,?5)",
+        params![kind, game_id, name, platform, crate::util::now_ms()],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(c.last_insert_rowid())
+}
+
+/// Close a session and compute its averages from the samples recorded during it.
+pub fn end_session(c: &Connection, id: i64) -> Result<(), String> {
+    let now = crate::util::now_ms();
+    c.execute(
+        "UPDATE sessions SET end = ?2,
+            avg_cpu = (SELECT AVG(cpu_load) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
+            avg_gpu = (SELECT AVG(gpu_load) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
+            max_cpu_temp = (SELECT MAX(cpu_temp) FROM samples WHERE ts BETWEEN sessions.start AND ?2),
+            max_gpu_temp = (SELECT MAX(gpu_temp) FROM samples WHERE ts BETWEEN sessions.start AND ?2)
+         WHERE id = ?1",
+        params![id, now],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// Sessions left open by a crash are closed at their last sample.
+pub fn close_dangling(c: &Connection) {
+    let _ = c.execute(
+        "UPDATE sessions SET end = COALESCE((SELECT MAX(ts) FROM samples WHERE ts >= sessions.start), start) WHERE end IS NULL",
+        [],
+    );
+}
+
+pub fn sessions(c: &Connection, limit: u32) -> Result<Vec<Session>, String> {
+    let mut st = c
+        .prepare("SELECT id,kind,COALESCE(game_id,''),COALESCE(name,''),COALESCE(platform,''),start,end,avg_cpu,avg_gpu,max_cpu_temp,max_gpu_temp FROM sessions ORDER BY start DESC LIMIT ?1")
+        .map_err(|e| e.to_string())?;
+    let rows = st
+        .query_map(params![limit], |r| {
+            Ok(Session {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                game_id: r.get(2)?,
+                name: r.get(3)?,
+                platform: r.get(4)?,
+                start: r.get(5)?,
+                end: r.get(6)?,
+                avg_cpu: r.get(7)?,
+                avg_gpu: r.get(8)?,
+                max_cpu_temp: r.get(9)?,
+                max_gpu_temp: r.get(10)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(rows.flatten().collect())
+}
+
+#[derive(Serialize, Default, Clone)]
+pub struct PlayTime {
+    pub game_id: String,
+    pub name: String,
+    pub total_ms: i64,
+    pub sessions: i64,
+    pub last: i64,
+}
+
+pub fn playtime(c: &Connection, since: i64) -> Result<Vec<PlayTime>, String> {
+    let mut st = c
+        .prepare(
+            "SELECT game_id, MAX(name), SUM(COALESCE(end, ?2) - start), COUNT(*), MAX(start) FROM sessions
+             WHERE start >= ?1 GROUP BY game_id ORDER BY 3 DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = st
+        .query_map(params![since, crate::util::now_ms()], |r| {
+            Ok(PlayTime { game_id: r.get::<_, Option<String>>(0)?.unwrap_or_default(), name: r.get::<_, Option<String>>(1)?.unwrap_or_default(), total_ms: r.get(2)?, sessions: r.get(3)?, last: r.get(4)? })
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(rows.flatten().collect())
+}
+
+pub fn record_launch(c: &Connection, game_id: &str, name: &str) {
+    let _ = c.execute("INSERT INTO launches VALUES(?1,?2,?3)", params![crate::util::now_ms(), game_id, name]);
+}
+
+pub fn recent_launches(c: &Connection, limit: u32) -> Vec<(i64, String, String)> {
+    let Ok(mut st) = c.prepare("SELECT ts, game_id, name FROM launches ORDER BY ts DESC LIMIT ?1") else { return vec![] };
+    st.query_map(params![limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map(|r| r.flatten().collect()).unwrap_or_default()
+}
+
+pub fn export_csv(c: &Connection, from: i64, to: i64, path: &std::path::Path) -> Result<usize, String> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    writeln!(f, "horodatage;cpu_charge_%;cpu_temp_C;cpu_puissance_W;cpu_freq_MHz;gpu_charge_%;gpu_temp_C;gpu_hotspot_C;gpu_puissance_W;gpu_freq_MHz;ram_%;vram_Mo;reseau_rx_o_s;reseau_tx_o_s;latence_ms").map_err(|e| e.to_string())?;
+    let mut st = c.prepare("SELECT * FROM samples WHERE ts BETWEEN ?1 AND ?2 ORDER BY ts").map_err(|e| e.to_string())?;
+    let mut rows = st.query(params![from, to]).map_err(|e| e.to_string())?;
+    let mut n = 0;
+    while let Some(r) = rows.next().map_err(|e| e.to_string())? {
+        let ts: i64 = r.get(0).map_err(|e| e.to_string())?;
+        let dt = chrono::DateTime::from_timestamp_millis(ts).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();
+        let mut line = dt;
+        for i in 1..15 {
+            let v: Option<f64> = r.get(i).map_err(|e| e.to_string())?;
+            line.push(';');
+            if let Some(v) = v {
+                line.push_str(&format!("{v:.2}").replace('.', ","));
+            }
+        }
+        writeln!(f, "{line}").map_err(|e| e.to_string())?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+#[derive(Serialize, Default, Clone)]
+pub struct RpTest {
+    pub id: i64,
+    pub ts: i64,
+    pub profile: String,
+    pub seconds: i64,
+    pub avg_gpu: Option<f64>,
+    pub avg_cpu: Option<f64>,
+    pub avg_latency: Option<f64>,
+    pub max_latency: Option<f64>,
+    pub lost_pings: i64,
+    pub rp_gpu: Option<f64>,
+    pub rp_cpu: Option<f64>,
+    pub fps: Option<f64>,
+    pub low_fps: Option<f64>,
+    pub note: String,
+}
+
+pub fn insert_rp_test(c: &Connection, t: &RpTest) -> Result<(), String> {
+    c.execute(
+        "INSERT INTO rp_tests(ts,profile,seconds,avg_gpu,avg_cpu,avg_latency,max_latency,lost_pings,rp_gpu,rp_cpu,fps,low_fps,note) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+        params![t.ts, t.profile, t.seconds, t.avg_gpu, t.avg_cpu, t.avg_latency, t.max_latency, t.lost_pings, t.rp_gpu, t.rp_cpu, t.fps, t.low_fps, t.note],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+pub fn rp_tests(c: &Connection) -> Vec<RpTest> {
+    let Ok(mut st) = c.prepare("SELECT id,ts,profile,seconds,avg_gpu,avg_cpu,avg_latency,max_latency,lost_pings,rp_gpu,rp_cpu,fps,low_fps,COALESCE(note,'') FROM rp_tests ORDER BY ts DESC LIMIT 50") else { return vec![] };
+    st.query_map([], |r| {
+        Ok(RpTest {
+            id: r.get(0)?,
+            ts: r.get(1)?,
+            profile: r.get(2)?,
+            seconds: r.get(3)?,
+            avg_gpu: r.get(4)?,
+            avg_cpu: r.get(5)?,
+            avg_latency: r.get(6)?,
+            max_latency: r.get(7)?,
+            lost_pings: r.get(8)?,
+            rp_gpu: r.get(9)?,
+            rp_cpu: r.get(10)?,
+            fps: r.get(11)?,
+            low_fps: r.get(12)?,
+            note: r.get(13)?,
+        })
+    })
+    .map(|r| r.flatten().collect())
+    .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sessions_and_history() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c).unwrap();
+        let mut s = Snapshot::default();
+        s.ts = crate::util::now_ms() - 1000;
+        s.cpu.load = 40.0;
+        s.cpu.temp = Some(60.0);
+        insert_sample(&c, &s).unwrap();
+        let id = start_session(&c, "game", "steam:1", "Jeu", "Steam").unwrap();
+        c.execute("UPDATE sessions SET start = ?1 WHERE id = ?2", params![s.ts - 10, id]).unwrap();
+        end_session(&c, id).unwrap();
+        let ss = sessions(&c, 10).unwrap();
+        assert_eq!(ss.len(), 1);
+        assert_eq!(ss[0].avg_cpu, Some(40.0));
+        assert_eq!(ss[0].max_cpu_temp, Some(60.0));
+        let h = history(&c, 0, i64::MAX, 60_000).unwrap();
+        assert_eq!(h.len(), 1);
+        let pt = playtime(&c, 0).unwrap();
+        assert_eq!(pt[0].sessions, 1);
+    }
+}

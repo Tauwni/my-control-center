@@ -1,0 +1,45 @@
+[package]
+name = "my-control-center"
+version = "0.1.0"
+description = "MY CONTROL CENTER - PC gaming hub"
+edition = "2021"
+
+[lib]
+name = "mcc_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = "0.33"
+ureq = { version = "2", features = ["json"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+winreg = "0.55"
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+
+[dependencies.windows]
+version = "0.61"
+features = [
+  "Win32_Foundation",
+  "Win32_System_Performance",
+  "Win32_System_Shutdown",
+  "Win32_System_Power",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_Networking_WinSock",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Threading",
+]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

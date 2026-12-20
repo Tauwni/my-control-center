@@ -83,6 +83,89 @@ pub fn shell_runas(exe: &str, args: &str) -> Result<(), String> {
     }
 }
 
+/// Run a PowerShell script elevated (Windows shows its UAC prompt) and wait for it.
+/// The script's text output is read back through a result file.
+/// Err if the user declines the prompt or the script times out.
+pub fn powershell_elevated(script: &str, timeout_ms: u32) -> Result<String, String> {
+    use base64::Engine;
+    use windows::core::{w, HSTRING};
+    use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+
+    let out_file = app_data_dir().join(format!("elevated-{}.txt", now_ms()));
+    let _ = std::fs::remove_file(&out_file);
+    let full = format!(
+        "$ProgressPreference='SilentlyContinue'; $__o = & {{ {script} }} 2>&1 | Out-String; Set-Content -LiteralPath '{}' -Value $__o -Encoding UTF8",
+        out_file.display().to_string().replace('\'', "''")
+    );
+    let utf16: Vec<u8> = full.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(utf16);
+    let params = HSTRING::from(format!("-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}"));
+
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: w!("runas"),
+        lpFile: w!("powershell.exe"),
+        lpParameters: windows::core::PCWSTR(params.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|_| "Autorisation administrateur refusée ou impossible".to_string())?;
+    if info.hProcess.is_invalid() {
+        return Err("Processus administrateur introuvable".into());
+    }
+    let waited = unsafe { WaitForSingleObject(info.hProcess, timeout_ms) };
+    let mut code = 0u32;
+    unsafe {
+        let _ = GetExitCodeProcess(info.hProcess, &mut code);
+        let _ = CloseHandle(info.hProcess);
+    }
+    if waited != WAIT_OBJECT_0 {
+        return Err("Délai dépassé pour l'opération administrateur".into());
+    }
+    let text = std::fs::read(&out_file).map(|b| String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string()).unwrap_or_default();
+    let _ = std::fs::remove_file(&out_file);
+    if code != 0 && text.trim().is_empty() {
+        return Err(format!("L'opération administrateur a échoué (code {code})"));
+    }
+    Ok(text)
+}
+
+/// Start a program from a full command line ("C:\x\a.exe" --flag ...), not elevated, detached.
+pub fn spawn_command_line(cmdline: &str) -> Result<(), String> {
+    let (exe, args) = split_command_line(cmdline);
+    if exe.is_empty() {
+        return Err("Ligne de commande vide".into());
+    }
+    let mut c = Command::new(&exe);
+    if !args.is_empty() {
+        c.raw_arg(&args);
+    }
+    if let Some(dir) = std::path::Path::new(&exe).parent() {
+        c.current_dir(dir);
+    }
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| format!("{exe}: {e}"))
+}
+
+/// Split a Windows command line into (program, rest-of-arguments).
+pub fn split_command_line(cmdline: &str) -> (String, String) {
+    let s = cmdline.trim();
+    if let Some(rest) = s.strip_prefix('"') {
+        match rest.find('"') {
+            Some(i) => (rest[..i].to_string(), rest[i + 1..].trim().to_string()),
+            None => (rest.to_string(), String::new()),
+        }
+    } else {
+        match s.find(' ') {
+            Some(i) => (s[..i].to_string(), s[i + 1..].trim().to_string()),
+            None => (s.to_string(), String::new()),
+        }
+    }
+}
+
 pub fn app_data_dir() -> PathBuf {
     let base = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
     let p = PathBuf::from(base).join("MyControlCenter");

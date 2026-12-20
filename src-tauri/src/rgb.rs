@@ -13,20 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// RGB software known to fight OpenRGB for the same devices.
-pub const CONFLICTING: &[(&str, &str)] = &[
-    ("razerappengine.exe", "Razer Synapse / Chroma"),
-    ("razer synapse 3.exe", "Razer Synapse 3"),
-    ("nzxt cam.exe", "NZXT CAM"),
-    ("icue.exe", "Corsair iCUE"),
-    ("armourycrate.service.exe", "ASUS Armoury Crate"),
-    ("lightingservice.exe", "ASUS Aura (LightingService)"),
-    ("signalrgb.exe", "SignalRGB"),
-    ("msi.centralserver.exe", "MSI Center / Mystic Light"),
-    ("ledkeeper2.exe", "MSI Mystic Light"),
-    ("rgbfusion.exe", "Gigabyte RGB Fusion"),
-    ("ghub.exe", "Logitech G HUB"),
-];
+// The list of conflicting RGB software lives in rgbsoft.rs (detection, stop, restart).
 
 #[derive(Serialize, Clone, Default)]
 pub struct RgbStatus {
@@ -142,11 +129,7 @@ impl RgbEngine {
         let procs = crate::util::running_process_names();
         let mut st = RgbStatus {
             openrgb_running: procs.iter().any(|p| p == "openrgb.exe"),
-            conflicts: CONFLICTING
-                .iter()
-                .filter(|(exe, _)| procs.iter().any(|p| p == exe))
-                .map(|(_, label)| label.to_string())
-                .collect(),
+            conflicts: crate::rgbsoft::detect(&[]).into_iter().filter(|v| v.running).map(|v| v.label).collect(),
             effect_running: self.effect_thread.lock().ok().and_then(|g| g.as_ref().map(|(n, _)| n.clone())).unwrap_or_default(),
             ..Default::default()
         };

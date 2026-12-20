@@ -12,6 +12,7 @@ pub mod openrgb;
 pub mod playstation;
 pub mod remoteplay;
 pub mod rgb;
+pub mod rgbsoft;
 pub mod sensors;
 pub mod stats;
 pub mod util;
@@ -76,11 +77,52 @@ impl AppState {
             c.rgb.profiles.iter().find(|p| p.name == name).cloned()
         }
         .ok_or_else(|| format!("Profil RGB inconnu : {name}"))?;
-        let r = self.rgb.apply_profile(&p)?;
+        let mut r = self.ensure_rgb_exclusive();
+        r.extend(self.rgb.apply_profile(&p)?);
         let mut c = self.cfg.lock().unwrap();
         c.rgb.active_profile = name.into();
         let _ = config::save(&c);
         Ok(r)
+    }
+
+    /// If the user asked for it, stop the chosen RGB software before MY CONTROL CENTER drives the LEDs.
+    /// Does nothing when none of them is running (so the administrator prompt appears at most once).
+    pub fn ensure_rgb_exclusive(&self) -> Vec<String> {
+        let (enabled, ids) = {
+            let c = self.cfg.lock().unwrap();
+            (c.rgb.software.stop_before_apply && !c.general.simulation_mode, c.rgb.software.selected.clone())
+        };
+        if !enabled || ids.is_empty() {
+            return vec![];
+        }
+        self.stop_rgb_software(&ids)
+    }
+
+    pub fn stop_rgb_software(&self, ids: &[String]) -> Vec<String> {
+        let (report, stopped) = rgbsoft::stop(ids);
+        if !stopped.is_empty() {
+            let mut c = self.cfg.lock().unwrap();
+            rgbsoft::merge(&mut c.rgb.software.stopped, stopped);
+            let _ = config::save(&c);
+        }
+        if !report.is_empty() {
+            logger::info("rgb", format!("Logiciels RGB arrêtés : {}", report.join(" · ")));
+        }
+        report
+    }
+
+    pub fn restart_rgb_software(&self) -> Vec<String> {
+        let list = self.cfg.lock().unwrap().rgb.software.stopped.clone();
+        if list.is_empty() {
+            return vec!["Aucun logiciel arrêté par MY CONTROL CENTER".into()];
+        }
+        self.rgb.stop_effect();
+        let report = rgbsoft::restart(&list);
+        let mut c = self.cfg.lock().unwrap();
+        c.rgb.software.stopped.clear();
+        let _ = config::save(&c);
+        logger::info("rgb", format!("Logiciels RGB relancés : {}", report.join(" · ")));
+        report
     }
 
     pub fn apply_fan_profile(&self, name: &str) -> Result<(), String> {
@@ -303,6 +345,7 @@ async fn save_config(st: Shared<'_>, mut cfg: AppConfig) -> Result<(), String> {
         cfg.cooling.active_profile = cur.cooling.active_profile.clone();
         cfg.amd.active_profile = cur.amd.active_profile.clone();
         cfg.remote_play.active_profile = cur.remote_play.active_profile.clone();
+        cfg.rgb.software.stopped = cur.rgb.software.stopped.clone();
         cur.general.start_with_windows
     };
     config::save(&cfg)?;
@@ -488,7 +531,49 @@ async fn rgb_effect(st: Shared<'_>, effect: String, colors: Vec<String>, speed: 
         if let Some(s) = simulated(&st, &format!("RGB effet {effect}")) {
             return Ok(vec![s]);
         }
-        st.rgb.start_effect(&effect, parse_colors(&colors), speed, brightness, devices)
+        let mut r = st.ensure_rgb_exclusive();
+        r.extend(st.rgb.start_effect(&effect, parse_colors(&colors), speed, brightness, devices)?);
+        Ok(r)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn rgbsoft_status(st: Shared<'_>) -> Result<Vec<rgbsoft::VendorState>, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        let stopped = st.cfg.lock().unwrap().rgb.software.stopped.clone();
+        Ok(rgbsoft::detect(&stopped))
+    })
+    .await
+}
+
+/// Stop the given RGB software now (ids empty = the ones selected in the settings).
+#[tauri::command]
+async fn rgbsoft_stop(st: Shared<'_>, ids: Vec<String>) -> Result<Vec<String>, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        let ids = if ids.is_empty() { st.cfg.lock().unwrap().rgb.software.selected.clone() } else { ids };
+        if ids.is_empty() {
+            return Err("Aucun logiciel sélectionné".into());
+        }
+        if let Some(s) = simulated(&st, &format!("arrêt des logiciels RGB {}", ids.join(", "))) {
+            return Ok(vec![s]);
+        }
+        let r = st.stop_rgb_software(&ids);
+        Ok(if r.is_empty() { vec!["Aucun de ces logiciels ne tournait".into()] } else { r })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn rgbsoft_restart(st: Shared<'_>) -> Result<Vec<String>, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        if let Some(s) = simulated(&st, "relance des logiciels RGB") {
+            return Ok(vec![s]);
+        }
+        Ok(st.restart_rgb_software())
     })
     .await
 }
@@ -510,6 +595,7 @@ async fn rgb_mode(st: Shared<'_>, device: u32, mode: String, colors: Vec<String>
         if let Some(s) = simulated(&st, &format!("RGB mode {mode} sur appareil {device}")) {
             return Ok(s);
         }
+        st.ensure_rgb_exclusive();
         st.rgb.set_hardware_mode(device, &mode, &parse_colors(&colors), speed, brightness).map(|_| format!("Mode « {mode} » appliqué"))
     })
     .await
@@ -523,6 +609,7 @@ async fn rgb_device_color(st: Shared<'_>, device: u32, color: String) -> Result<
             return Ok(s);
         }
         let c = openrgb::Rgb::from_hex(&color).ok_or("Couleur invalide")?;
+        st.ensure_rgb_exclusive();
         st.rgb.set_device_color(device, c)
     })
     .await
@@ -1121,6 +1208,7 @@ pub fn run() {
             get_config, save_config, export_config, import_config, reset_config, get_logs, open_target, data_dir, diagnostics,
             get_snapshot, get_recent, get_static_info, lhm_find, lhm_start,
             rgb_status, rgb_effect, rgb_stop, rgb_mode, rgb_device_color, rgb_apply_profile, rgb_start_openrgb,
+            rgbsoft_status, rgbsoft_stop, rgbsoft_restart,
             cooling_status, cooling_switch, cooling_apply_profile, cooling_restore_safe,
             games_list, games_extra, game_launch, game_update, game_add_manual, game_remove_manual,
             amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps,
@@ -1130,6 +1218,19 @@ pub fn run() {
             automation_log, automation_test,
             stats_history, stats_sessions, stats_playtime, stats_export, stats_clear,
         ])
-        .run(tauri::generate_context!())
-        .expect("erreur au démarrage de MY CONTROL CENTER");
+        .build(tauri::generate_context!())
+        .expect("erreur au démarrage de MY CONTROL CENTER")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // Relaunch the RGB software we stopped, if the user asked for it.
+                let st = app.state::<Arc<AppState>>().inner().clone();
+                let (restart, pending, sim) = {
+                    let c = st.cfg.lock().unwrap();
+                    (c.rgb.software.restart_on_exit, !c.rgb.software.stopped.is_empty(), c.general.simulation_mode)
+                };
+                if restart && pending && !sim {
+                    st.restart_rgb_software();
+                }
+            }
+        });
 }

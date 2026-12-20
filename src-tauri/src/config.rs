@@ -150,7 +150,40 @@ pub struct RgbCfg {
     pub openrgb_path: String,
     pub profiles: Vec<RgbProfile>,
     pub active_profile: String,
+    /// Other RGB software that MY CONTROL CENTER may stop (user's choice).
+    pub software: RgbSoftwareCfg,
 }
+
+/// What was stopped, so it can be restarted later (even after an app restart).
+#[derive(Clone, Serialize, Deserialize, Default, Debug, PartialEq)]
+#[serde(default)]
+pub struct StoppedSoftware {
+    pub id: String,
+    /// Windows services that were running and were stopped.
+    pub services: Vec<String>,
+    /// Command lines to relaunch in the user session (from the Windows "Run" startup entries).
+    pub relaunch: Vec<String>,
+    pub ts: i64,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(default)]
+pub struct RgbSoftwareCfg {
+    /// Vendor ids chosen by the user (see rgbsoft::VENDORS).
+    pub selected: Vec<String>,
+    /// Stop the selected software automatically before applying a color / effect / profile.
+    pub stop_before_apply: bool,
+    /// Relaunch what was stopped when MY CONTROL CENTER closes.
+    pub restart_on_exit: bool,
+    /// Runtime state owned by the backend.
+    pub stopped: Vec<StoppedSoftware>,
+}
+impl Default for RgbSoftwareCfg {
+    fn default() -> Self {
+        Self { selected: vec![], stop_before_apply: false, restart_on_exit: true, stopped: vec![] }
+    }
+}
+
 impl Default for RgbCfg {
     fn default() -> Self {
         let p = |name: &str, kind: &str, colors: &[&str], effect: &str, speed: u32, br: u32| RgbProfile {
@@ -175,6 +208,7 @@ impl Default for RgbCfg {
                 p("PlayStation Remote Play", "software", &["#0070d1", "#ffffff"], "breathing", 40, 100),
             ],
             active_profile: String::new(),
+            software: RgbSoftwareCfg::default(),
         }
     }
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Lightbulb, Palette, Play, Plus, Power, RefreshCw, Save, Square, Trash2 } from "lucide-react";
-import { Button, Card, Empty, Field, Notice, PageHeader, Slider, StatusBadge } from "../components/ui";
-import { call, type RgbDevice, type RgbProfile, type RgbStatus } from "../lib/api";
+import { Button, Card, Confirm, Empty, Field, Notice, PageHeader, Slider, StatusBadge, Toggle } from "../components/ui";
+import { call, type RgbDevice, type RgbProfile, type RgbStatus, type RgbVendor } from "../lib/api";
 import { useAction, useConfig, useLoad } from "../lib/store";
 
 const EFFECTS: { id: string; label: string; note?: string; disabled?: boolean }[] = [
@@ -41,6 +41,80 @@ function DeviceCard({ d, onMode, onColor, busy }: { d: RgbDevice; onMode: (mode:
         <Button small busy={busy} onClick={() => onColor(color)}>Couleur</Button>
       </div>
     </div>
+  );
+}
+
+/** Other RGB software (Razer, Armoury Crate, Mystic Light…): the user picks which ones may be stopped, and how they come back. */
+function OtherSoftware({ onChange }: { onChange: () => void }) {
+  const { cfg, update } = useConfig();
+  const { run, busy } = useAction();
+  const [vendors, loading, , reload] = useLoad(() => call<RgbVendor[]>("rgbsoft_status"), [], 15000);
+  if (!cfg || !vendors) return null;
+  const sw = cfg.rgb.software;
+  const present = vendors.filter((v) => v.installed);
+  if (!present.length) return null;
+  const running = present.filter((v) => v.running);
+  const stoppedByApp = present.filter((v) => v.stopped_by_app);
+  const selected = present.filter((v) => sw.selected.includes(v.id));
+  const selectedRunning = selected.filter((v) => v.running);
+  const adminNeeded = selectedRunning.some((v) => v.needs_admin);
+  const done = () => { reload(); setTimeout(onChange, 800); };
+  const toggle = (id: string, on: boolean) =>
+    update((d) => { d.rgb.software.selected = on ? [...new Set([...d.rgb.software.selected, id])] : d.rgb.software.selected.filter((x) => x !== id); });
+
+  return (
+    <Card
+      className="mb-[var(--gap)]"
+      title="Autres logiciels RGB"
+      icon={<AlertTriangle size={16} />}
+      actions={<Button small kind="ghost" icon={<RefreshCw size={13} />} busy={loading} onClick={reload}>Actualiser</Button>}
+    >
+      <p className="mb-3 text-xs text-muted">
+        Deux logiciels qui pilotent le même appareil se battent pour les couleurs (clignotements, réglages écrasés). Choisissez ceux que MY CONTROL CENTER peut arrêter.
+        Rien n'est désinstallé ni désactivé : leurs services gardent leur démarrage normal et reviennent de toute façon au prochain démarrage de Windows.
+      </p>
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 2xl:grid-cols-3">
+        {present.map((v) => (
+          <label key={v.id} className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${sw.selected.includes(v.id) ? "border-primary/50 bg-primary/10" : "border-line bg-panel2/50"}`}>
+            <input type="checkbox" className="mt-1" checked={sw.selected.includes(v.id)} onChange={(e) => toggle(v.id, e.target.checked)} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{v.label}</span>
+                {v.running ? <StatusBadge status="partial">En cours</StatusBadge> : v.stopped_by_app ? <StatusBadge status="off">Arrêté par MCC</StatusBadge> : <StatusBadge status="off">Arrêté</StatusBadge>}
+              </div>
+              {v.running && (
+                <div className="mt-0.5 text-[11px] text-muted">
+                  {[v.processes.length ? `programmes : ${v.processes.join(", ")}` : "", v.services.length ? `services : ${v.services.join(", ")}` : ""].filter(Boolean).join(" · ")}
+                </div>
+              )}
+              {v.warning && <div className="mt-1 text-[11px] text-amber-200/80">{v.warning}</div>}
+            </div>
+          </label>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Toggle checked={sw.stop_before_apply} onChange={(v) => update((d) => { d.rgb.software.stop_before_apply = v; })} label="Arrêter automatiquement ceux cochés avant d'appliquer un effet ou un profil" />
+        <Toggle checked={sw.restart_on_exit} onChange={(v) => update((d) => { d.rgb.software.restart_on_exit = v; })} label="Les relancer quand je ferme MY CONTROL CENTER" />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Confirm
+          kind="primary"
+          text={`Arrêter maintenant : ${selectedRunning.map((v) => v.label).join(", ")} ?${adminNeeded ? " Windows va demander l'autorisation administrateur pour arrêter leurs services." : ""}`}
+          onConfirm={() => run("swstop", () => call<string[]>("rgbsoft_stop", { ids: [] }), (r) => r.join(" · ")).then(done)}
+        >
+          {(o) => <Button kind="primary" icon={<Square size={14} />} busy={busy === "swstop"} disabled={!selectedRunning.length} onClick={o}>Arrêter la sélection{selectedRunning.length ? ` (${selectedRunning.length})` : ""}</Button>}
+        </Confirm>
+        <Button icon={<Play size={14} />} busy={busy === "swrestart"} disabled={!stoppedByApp.length} onClick={() => run("swrestart", () => call<string[]>("rgbsoft_restart"), (r) => r.join(" · ")).then(done)}>
+          Relancer ce que j'ai arrêté{stoppedByApp.length ? ` (${stoppedByApp.length})` : ""}
+        </Button>
+        <span className="text-xs text-muted">
+          {running.length ? `${running.length} en cours sur ce PC` : "Aucun ne tourne actuellement"}
+          {!selected.length && " · cochez ceux à arrêter"}
+        </span>
+      </div>
+    </Card>
   );
 }
 
@@ -106,13 +180,7 @@ export default function RgbStudio() {
       {st && !st.connected && (
         <div className="mb-[var(--gap)]"><Notice kind="warn" title="OpenRGB indisponible">{st.error}. Lancez OpenRGB avec le serveur SDK (onglet SDK Server &gt; Start Server, ou le bouton ci-dessus).</Notice></div>
       )}
-      {st && st.conflicts.length > 0 && (
-        <div className="mb-[var(--gap)]">
-          <Notice kind="warn" title="Logiciels RGB concurrents détectés">
-            {st.conflicts.join(", ")} tournent en ce moment. Deux logiciels qui pilotent le même appareil se battent pour les couleurs (clignotements, réglages écrasés). Fermez ou désactivez l'éclairage dans ces logiciels pour les appareils gérés ici, ou retirez ces appareils d'OpenRGB.
-          </Notice>
-        </div>
-      )}
+      <OtherSoftware onChange={reload} />
 
       <div className="grid grid-cols-12 gap-[var(--gap)]">
         <Card className="col-span-12 xl:col-span-5" title="Effets" icon={<Lightbulb size={16} />}>

@@ -48,7 +48,7 @@ export interface AppConfig {
   appearance: { theme: string; primary: string; secondary: string; background: string; transparency: number; scale: number; animations: boolean; density: string };
   hardware: { poll_ms: number; lhm_url: string; lhm_path: string; cpu_temp_alert: number; gpu_temp_alert: number; latency_host: string };
   stats: { enabled: boolean; sample_interval_s: number; retention_days: number };
-  rgb: { host: string; port: number; openrgb_path: string; profiles: RgbProfile[]; active_profile: string };
+  rgb: { host: string; port: number; openrgb_path: string; profiles: RgbProfile[]; active_profile: string; software: RgbSoftwareCfg };
   cooling: { fancontrol_path: string; profiles: FanProfile[]; active_profile: string; safe_config: string };
   games: { manual: ManualGame[]; favorites: string[]; hidden: string[]; categories: Record<string, string> };
   amd: { profiles: AmdProfile[]; active_profile: string };
@@ -61,6 +61,9 @@ export interface AppConfig {
 
 export interface RgbMode { index: number; name: string; flags: number; speed_min: number; speed_max: number; brightness_min: number; brightness_max: number; colors_min: number; colors_max: number; speed: number; brightness: number; color_mode: number; colors: { r: number; g: number; b: number }[] }
 export interface RgbDevice { index: number; device_type: number; type_name: string; name: string; vendor: string; description: string; location: string; active_mode: number; modes: RgbMode[]; zones: { name: string; leds_count: number }[]; leds: string[]; colors: { r: number; g: number; b: number }[] }
+export interface StoppedSoftware { id: string; services: string[]; relaunch: string[]; ts: number }
+export interface RgbSoftwareCfg { selected: string[]; stop_before_apply: boolean; restart_on_exit: boolean; stopped: StoppedSoftware[] }
+export interface RgbVendor { id: string; label: string; warning: string; installed: boolean; running: boolean; processes: string[]; services: string[]; needs_admin: boolean; stopped_by_app: boolean }
 export interface RgbStatus { connected: boolean; error: string; protocol: number; devices: RgbDevice[]; openrgb_profiles: string[]; openrgb_running: boolean; conflicts: string[]; effect_running: string }
 
 export interface FcCurve { name: string; kind: string; points: [number, number][]; sensor: string }

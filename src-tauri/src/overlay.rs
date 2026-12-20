@@ -356,23 +356,22 @@ unsafe fn tick() {
         let scale = dpi_scale();
         let f = font_named((ocfg.font_size.clamp(9, 40) as f32 * scale) as i32, true, ocfg.background, &ocfg.font);
         let old = SelectObject(mem, f.into());
-        let pad = (8.0 * scale) as i32;
-        let gap = (10.0 * scale) as i32;
+        let (pad, gap, spacing) = stats_metrics(&ocfg, scale);
+        let lab = |l: &Line| if ocfg.show_labels { text_size(mem, &l.label).cx + gap / 2 } else { 0 };
         let (w, h) = if ocfg.layout == "horizontal" {
             let mut w = 0;
             let mut h = 0;
             for l in &lines {
-                let a = text_size(mem, &l.label);
                 let b = text_size(mem, &l.value());
-                w += a.cx + gap / 2 + b.cx + gap;
-                h = h.max(a.cy);
+                w += lab(l) + b.cx + gap;
+                h = h.max(b.cy);
             }
             (w - gap + pad * 2, h + pad * 2)
         } else {
-            let lw = lines.iter().map(|l| text_size(mem, &l.label).cx).max().unwrap_or(0);
+            let lw = if ocfg.show_labels { lines.iter().map(|l| text_size(mem, &l.label).cx).max().unwrap_or(0) + gap } else { 0 };
             let vw = lines.iter().map(|l| text_size(mem, &l.value()).cx).max().unwrap_or(0);
-            let lh = text_size(mem, "Ag").cy;
-            (lw + gap + vw + pad * 2, lh * lines.len().max(1) as i32 + pad * 2)
+            let lh = (text_size(mem, "Ag").cy as f32 * spacing) as i32;
+            (lw + vw + pad * 2, lh * lines.len().max(1) as i32 + pad * 2)
         };
         SelectObject(mem, old);
         let _ = DeleteObject(f.into());
@@ -401,10 +400,16 @@ unsafe fn tick() {
     }
 }
 
+/// Padding, gap between label and value, and line height factor (same for measuring and painting).
+fn stats_metrics(c: &OverlayCfg, scale: f32) -> (i32, i32, f32) {
+    ((c.padding.min(40) as f32 * scale) as i32, (10.0 * scale) as i32, c.line_spacing.clamp(70, 250) as f32 / 100.0)
+}
+
 fn cfg_key_i(c: &InputOverlayCfg) -> String {
     format!(
-        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-        c.position, c.offset_x, c.offset_y, c.scale, c.key_color, c.pressed_color, c.text_color, c.opacity, c.rgb_mode, c.outline, c.fade_ms, c.rounded, c.font
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        c.position, c.offset_x, c.offset_y, c.scale, c.key_color, c.pressed_color, c.text_color, c.opacity, c.rgb_mode, c.outline, c.fade_ms, c.rounded, c.font,
+        c.key_gap, c.show_labels, c.text_scale, c.border_color, c.mouse_color
     )
 }
 
@@ -446,6 +451,8 @@ fn build_lines(st: &AppState, c: &OverlayCfg, fps: Option<i32>, amd: bool) -> Ve
             _ => continue,
         };
         let alert = if c.alert_colors { alert } else { 0 };
+        let label = c.labels.get(label).map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| s.chars().take(16).collect::<String>()).unwrap_or_else(|| label.to_string());
+        let label = label.as_str();
         // values of the same component share one line (GPU 97 %  66 °C  180 W)
         match out.iter_mut().find(|l: &&mut Line| l.label == label) {
             Some(l) => l.parts.push((value, alert)),
@@ -482,12 +489,12 @@ unsafe fn paint_stats(v: &View, dc: HDC, rc: RECT) {
     let Some(c) = &v.stats_cfg else { return };
     fill(dc, rc, KEY);
     let scale = dpi_scale();
-    let radius = (10.0 * scale) as i32;
+    let radius = (c.radius.min(40) as f32 * 2.0 * scale) as i32;
     if c.background {
-        fill_round(dc, rc, radius, COLORREF(0x0021_1711));
-        if c.border {
-            let col = if c.rgb_mode != "off" { hue(0.0) } else { rgb(&c.label_color, 0x005C_3BFF) };
-            let pen = CreatePen(PS_SOLID, (2.0 * scale).max(2.0) as i32, col);
+        fill_round(dc, rc, radius, rgb(&c.bg_color, 0x0021_1711));
+        if c.border && c.border_width > 0 {
+            let col = if c.rgb_mode != "off" { hue(0.0) } else if !c.border_color.is_empty() { rgb(&c.border_color, 0x005C_3BFF) } else { rgb(&c.label_color, 0x005C_3BFF) };
+            let pen = CreatePen(PS_SOLID, (c.border_width.min(10) as f32 * scale).max(1.0) as i32, col);
             let op = SelectObject(dc, pen.into());
             let ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
             let _ = RoundRect(dc, rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1, radius, radius);
@@ -499,22 +506,22 @@ unsafe fn paint_stats(v: &View, dc: HDC, rc: RECT) {
     let f = font_named((c.font_size.clamp(9, 40) as f32 * scale) as i32, true, c.background, &c.font);
     let old = SelectObject(dc, f.into());
     SetBkMode(dc, TRANSPARENT);
-    let pad = (8.0 * scale) as i32;
-    let gap = (10.0 * scale) as i32;
+    let (pad, gap, spacing) = stats_metrics(c, scale);
     let label_c = rgb(&c.label_color, 0x005C_3BFF);
+    let (warm_c, hot_c) = (rgb(&c.warm_color, 0x000B_9EF5), rgb(&c.hot_color, 0x0044_44EF));
     let value_c = rgb(&c.color, 0x00FF_FFFF);
     let n = v.lines.len().max(1) as f32;
     let label_at = |i: usize| if c.rgb_mode != "off" { hue(i as f32 / n * 0.5) } else { label_c };
     let alert_c = |a: u8, i: usize| match a {
-        2 => COLORREF(0x0044_44EF),
-        1 => COLORREF(0x000B_9EF5),
+        2 => hot_c,
+        1 => warm_c,
         _ if c.rgb_mode == "all" => hue(i as f32 / n * 0.5 + 0.08),
         _ => value_c,
     };
     // without background: dark outline so the text stays readable on any image
     let outlined = |s: &str, x: i32, y: i32, col: COLORREF| {
         let wv = wide(s);
-        if !c.background {
+        if !c.background && c.text_outline {
             SetTextColor(dc, COLORREF(0x0000_0000));
             for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
                 let _ = TextOutW(dc, x + dx, y + dy, &wv);
@@ -537,17 +544,22 @@ unsafe fn paint_stats(v: &View, dc: HDC, rc: RECT) {
     if c.layout == "horizontal" {
         let mut x = pad;
         for (i, l) in v.lines.iter().enumerate() {
-            outlined(&l.label, x, pad, label_at(i));
-            x += text_size(dc, &l.label).cx + gap / 2;
+            if c.show_labels {
+                outlined(&l.label, x, pad, label_at(i));
+                x += text_size(dc, &l.label).cx + gap / 2;
+            }
             x = values(l, i, x, pad) + gap;
         }
     } else {
-        let lw = v.lines.iter().map(|l| text_size(dc, &l.label).cx).max().unwrap_or(0);
-        let lh = text_size(dc, "Ag").cy;
+        let lw = if c.show_labels { v.lines.iter().map(|l| text_size(dc, &l.label).cx).max().unwrap_or(0) + gap } else { 0 };
+        let lh0 = text_size(dc, "Ag").cy;
+        let lh = (lh0 as f32 * spacing) as i32;
         for (i, l) in v.lines.iter().enumerate() {
-            let y = pad + i as i32 * lh;
-            outlined(&l.label, pad, y, label_at(i));
-            values(l, i, pad + lw + gap, y);
+            let y = pad + i as i32 * lh + (lh - lh0) / 2;
+            if c.show_labels {
+                outlined(&l.label, pad, y, label_at(i));
+            }
+            values(l, i, pad + lw, y);
         }
     }
     SelectObject(dc, old);
@@ -586,10 +598,12 @@ unsafe fn paint_input(v: &View, dc: HDC, rc: RECT) {
     let key_c = rgb(&c.key_color, 0x0030_221E);
     let on_c = rgb(&c.pressed_color, 0x005C_3BFF);
     let text_c = rgb(&c.text_color, 0x00FF_FFFF);
-    let m = (u * 0.06).max(2.0);
+    let m = (u * c.key_gap.min(30) as f32 / 100.0).max(1.0);
     let radius = if c.rounded { (u * 0.22) as i32 } else { 2 };
-    let big = font_named((u * 0.34) as i32, true, true, &c.font);
-    let small = font_named((u * 0.24) as i32, true, true, &c.font);
+    let ts = c.text_scale.clamp(50, 200) as f32 / 100.0;
+    let big = font_named((u * 0.34 * ts) as i32, true, true, &c.font);
+    let small = font_named((u * 0.24 * ts) as i32, true, true, &c.font);
+    let key_border = (!c.border_color.is_empty()).then(|| rgb(&c.border_color, 0x00FF_FFFF));
     let kw = v.kb_w.max(1.0);
     // colour of a key from its state and position (x in key units)
     let key_fill = |down: bool, up_at: Option<std::time::Instant>, x: f32| -> Option<COLORREF> {
@@ -646,7 +660,10 @@ unsafe fn paint_input(v: &View, dc: HDC, rc: RECT) {
                 _ => text_c,
             };
             SetTextColor(dc, tc);
-            if !k.label.is_empty() {
+            if let (Some(bc), Some(_)) = (key_border, fillc) {
+                stroke(r, radius, bc);
+            }
+            if c.show_labels && !k.label.is_empty() {
                 let fits = text_size(dc, &k.label).cx <= r.right - r.left - 4;
                 if !fits {
                     SelectObject(dc, small.into());
@@ -666,7 +683,8 @@ unsafe fn paint_input(v: &View, dc: HDC, rc: RECT) {
         if c.outline {
             stroke(body, (u * 1.0) as i32, outline_c(mx));
         } else {
-            fill_round(dc, body, (u * 1.0) as i32, if c.rgb_mode == "wave" { blend(key_c, hue(mx / (kw + 3.0)), 0.45) } else { key_c });
+            let mc = if c.mouse_color.is_empty() { key_c } else { rgb(&c.mouse_color, 0x0030_221E) };
+            fill_round(dc, body, (u * 1.0) as i32, if c.rgb_mode == "wave" { blend(mc, hue(mx / (kw + 3.0)), 0.45) } else { mc });
         }
         let mid = (body.left + body.right) / 2;
         let top_h = (mh * 0.42) as i32;

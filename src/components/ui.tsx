@@ -36,7 +36,7 @@ export function PageHeader({ title, subtitle, icon, actions }: { title: string; 
 }
 
 type BtnKind = "primary" | "ghost" | "danger" | "soft";
-export function Button({ children, onClick, kind = "soft", busy, disabled, title, icon, small }: { children?: ReactNode; onClick?: () => void; kind?: BtnKind; busy?: boolean; disabled?: boolean; title?: string; icon?: ReactNode; small?: boolean }) {
+export function Button({ children, onClick, kind = "soft", busy, disabled, title, icon, small, submit }: { children?: ReactNode; onClick?: () => void; kind?: BtnKind; busy?: boolean; disabled?: boolean; title?: string; icon?: ReactNode; small?: boolean; submit?: boolean }) {
   const styles: Record<BtnKind, string> = {
     primary: "bg-primary text-white hover:brightness-110 shadow-[var(--glow)]",
     soft: "bg-panel2 hover:bg-white/10 border border-line",
@@ -45,6 +45,7 @@ export function Button({ children, onClick, kind = "soft", busy, disabled, title
   };
   return (
     <button
+      type={submit ? "submit" : "button"}
       title={title}
       disabled={disabled || busy}
       onClick={onClick}

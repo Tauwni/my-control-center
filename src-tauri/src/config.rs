@@ -22,6 +22,21 @@ pub struct AppConfig {
     pub dashboard_shortcuts: Vec<Shortcut>,
     pub overlay: OverlayCfg,
     pub input_overlay: InputOverlayCfg,
+    /// themes made by the user (or imported from a file)
+    pub overlay_themes: Vec<SavedTheme>,
+}
+
+/// A personal overlay theme: the style settings of one overlay.
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct SavedTheme {
+    pub id: String,
+    pub name: String,
+    /// "stats" or "input"
+    pub kind: String,
+    pub author: String,
+    pub created: i64,
+    pub data: serde_json::Value,
 }
 
 /// In-game statistics overlay (native window, no injection into games).
@@ -57,6 +72,21 @@ pub struct OverlayCfg {
     pub border: bool,
     /// preset chosen in the theme gallery ("custom" once edited)
     pub theme: String,
+    pub bg_color: String,
+    /// empty = label colour
+    pub border_color: String,
+    pub border_width: u32,
+    pub radius: u32,
+    pub padding: u32,
+    /// line height in % of the font height
+    pub line_spacing: u32,
+    pub show_labels: bool,
+    /// dark outline around the text when there is no background
+    pub text_outline: bool,
+    pub warm_color: String,
+    pub hot_color: String,
+    /// own names for the lines: FPS, GPU, CPU, VRAM, RAM, Hotspot, Heure
+    pub labels: std::collections::HashMap<String, String>,
 }
 impl Default for OverlayCfg {
     fn default() -> Self {
@@ -78,6 +108,17 @@ impl Default for OverlayCfg {
             rgb_mode: "off".into(),
             border: false,
             theme: "gaming".into(),
+            bg_color: "#111721".into(),
+            border_color: String::new(),
+            border_width: 2,
+            radius: 10,
+            padding: 8,
+            line_spacing: 100,
+            show_labels: true,
+            text_outline: true,
+            warm_color: "#F59E0B".into(),
+            hot_color: "#EF4444".into(),
+            labels: Default::default(),
         }
     }
 }
@@ -111,6 +152,15 @@ pub struct InputOverlayCfg {
     pub rounded: bool,
     pub font: String,
     pub theme: String,
+    /// space between keys, % of a key
+    pub key_gap: u32,
+    pub show_labels: bool,
+    /// text size, % of the default
+    pub text_scale: u32,
+    /// border drawn on every key (empty = none)
+    pub border_color: String,
+    /// mouse body colour (empty = key colour)
+    pub mouse_color: String,
 }
 impl Default for InputOverlayCfg {
     fn default() -> Self {
@@ -134,6 +184,11 @@ impl Default for InputOverlayCfg {
             rounded: true,
             font: "Segoe UI".into(),
             theme: "dark".into(),
+            key_gap: 6,
+            show_labels: true,
+            text_scale: 100,
+            border_color: String::new(),
+            mouse_color: String::new(),
         }
     }
 }
@@ -155,6 +210,7 @@ impl Default for AppConfig {
             notifications: NotificationsCfg::default(),
             overlay: OverlayCfg::default(),
             input_overlay: InputOverlayCfg::default(),
+            overlay_themes: vec![],
             dashboard_shortcuts: vec![
                 Shortcut { label: "Gestionnaire des tâches".into(), target: "taskmgr.exe".into() },
                 Shortcut { label: "Paramètres d'affichage".into(), target: "ms-settings:display".into() },

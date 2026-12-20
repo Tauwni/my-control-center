@@ -59,18 +59,23 @@ export interface AppConfig {
   dashboard_shortcuts: { label: string; target: string }[];
   overlay: OverlayCfg;
   input_overlay: InputOverlayCfg;
+  overlay_themes: SavedTheme[];
 }
 
 export interface OverlayCfg {
   enabled: boolean; only_in_game: boolean; position: string; offset_x: number; offset_y: number; color: string; label_color: string;
   background: boolean; opacity: number; font_size: number; layout: string; items: string[]; alert_colors: boolean;
   font: string; rgb_mode: string; border: boolean; theme: string;
+  bg_color: string; border_color: string; border_width: number; radius: number; padding: number; line_spacing: number;
+  show_labels: boolean; text_outline: boolean; warm_color: string; hot_color: string; labels: Record<string, string>;
 }
 export interface InputOverlayCfg {
   enabled: boolean; layout: string; iso: boolean; show_keyboard: boolean; show_mouse: boolean; position: string; offset_x: number; offset_y: number;
   scale: number; key_color: string; pressed_color: string; text_color: string; opacity: number;
   rgb_mode: string; outline: boolean; fade_ms: number; rounded: boolean; font: string; theme: string;
+  key_gap: number; show_labels: boolean; text_scale: number; border_color: string; mouse_color: string;
 }
+export interface SavedTheme { id: string; name: string; kind: "stats" | "input"; author: string; created: number; data: Record<string, unknown> }
 
 export interface RgbMode { index: number; name: string; flags: number; speed_min: number; speed_max: number; brightness_min: number; brightness_max: number; colors_min: number; colors_max: number; speed: number; brightness: number; color_mode: number; colors: { r: number; g: number; b: number }[] }
 export interface RgbDevice { index: number; device_type: number; type_name: string; name: string; vendor: string; description: string; location: string; active_mode: number; modes: RgbMode[]; zones: { name: string; leds_count: number }[]; leds: string[]; colors: { r: number; g: number; b: number }[] }

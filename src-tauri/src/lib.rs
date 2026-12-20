@@ -22,6 +22,7 @@ pub mod rgbsoft;
 pub mod sensors;
 pub mod stats;
 pub mod storage;
+pub mod themes;
 pub mod util;
 pub mod wallpaper;
 pub mod winmgr;
@@ -1275,6 +1276,16 @@ fn diag_issue_text(report: diagnostics::Report, comment: String) -> String {
 }
 
 #[tauri::command]
+fn theme_export(path: String, theme: config::SavedTheme) -> Result<(), String> {
+    themes::export(&path, &theme)
+}
+
+#[tauri::command]
+fn theme_import(path: String) -> Result<config::SavedTheme, String> {
+    themes::import(&path)
+}
+
+#[tauri::command]
 fn dev_mode() -> bool {
     diagnostics::dev_mode()
 }
@@ -1744,7 +1755,7 @@ pub fn run() {
             rgbsoft_status, rgbsoft_stop, rgbsoft_restart, lhm_background_status, lhm_background_set, rgb_restore_original,
             cooling_status, cooling_switch, cooling_apply_profile, cooling_restore_safe,
             games_list, games_extra, game_launch, game_update, game_add_manual, game_remove_manual,
-            amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, games_overview, diag_report, diag_open_issue, diag_issue_text, dev_mode, dev_reports, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
+            amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, games_overview, diag_report, diag_open_issue, diag_issue_text, dev_mode, dev_reports, theme_export, theme_import, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
             wp_status, wp_control, wp_open, wp_profile,
             win_info, win_set, win_action,
             ps_status, ps_discover, ps_ping, rp_launch, rp_window, rp_profiles, rp_apply_profile, rp_run_test, rp_tests,

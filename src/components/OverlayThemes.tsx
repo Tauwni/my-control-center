@@ -36,20 +36,24 @@ export function StatsPreview({ c }: { c: OverlayCfg }) {
   const rgb = c.rgb_mode !== "off";
   const labelStyle = rgb ? { backgroundImage: RAINBOW, backgroundSize: "200% 100%", WebkitBackgroundClip: "text", color: "transparent", animation: "mcc-rgb 4s linear infinite" } : { color: c.label_color };
   const valueStyle = c.rgb_mode === "all" ? labelStyle : { color: c.color };
-  const shadow = c.background ? undefined : "0 0 2px #000, 0 0 2px #000";
-  const rows: [string, string][] = c.items.includes("fps") && c.items.length === 1 ? [["FPS", "144"]] : [["FPS", "144"], ["GPU", "97 %  66 °C"], ["CPU", "41 %  58 °C"]];
+  const shadow = c.background || c.text_outline === false ? undefined : "0 0 2px #000, 0 0 2px #000";
+  const lab = (k: string) => (c.labels?.[k]?.trim() || k);
+  const rows: [string, string][] = c.items.includes("fps") && c.items.length === 1 ? [[lab("FPS"), "144"]] : [[lab("FPS"), "144"], [lab("GPU"), "97 %  66 °C"], [lab("CPU"), "41 %  58 °C"]];
+  const showLabels = c.show_labels ?? true;
   return (
     <div className="flex h-24 items-center justify-center overflow-hidden rounded-lg" style={{ background: "linear-gradient(135deg,#2b4a6b,#6b4a2b 60%,#3a5a3a)" }}>
       <div
-        className={`${c.layout === "horizontal" ? "flex gap-2" : "grid grid-cols-[auto_auto] gap-x-2"} leading-tight`}
+        className={`${c.layout === "horizontal" ? "flex gap-2" : showLabels ? "grid grid-cols-[auto_auto] gap-x-2" : "grid"}`}
         style={{
           fontFamily: c.font, fontWeight: 700, fontSize: Math.min(c.font_size, 22) * 0.8, textShadow: shadow, opacity: c.opacity / 100,
-          padding: c.background ? "4px 8px" : 0, borderRadius: 7, background: c.background ? "#11172199" : undefined,
-          border: c.background && c.border ? `2px solid ${rgb ? "#b43bff" : c.label_color}` : undefined,
+          lineHeight: (c.line_spacing ?? 100) / 100 * 1.2,
+          padding: c.background ? `${Math.round((c.padding ?? 8) / 2)}px ${c.padding ?? 8}px` : 0, borderRadius: (c.radius ?? 10) * 0.7,
+          background: c.background ? `${c.bg_color ?? "#111721"}e6` : undefined,
+          border: c.background && c.border ? `${Math.max(1, Math.min(c.border_width ?? 2, 4))}px solid ${rgb ? "#b43bff" : c.border_color || c.label_color}` : undefined,
         }}
       >
         {rows.map(([l, v]) => (
-          <span key={l} className="contents"><span style={labelStyle}>{l}</span><span style={valueStyle}>{v}</span></span>
+          <span key={l} className="contents">{showLabels && <span style={labelStyle}>{l}</span>}<span style={valueStyle}>{v}</span></span>
         ))}
       </div>
     </div>
@@ -61,16 +65,16 @@ export function InputPreview({ c }: { c: InputOverlayCfg }) {
   const rainbow = ["#ff3b3b", "#ffb000", "#3bff6a", "#00c8ff", "#b43bff", "#ff3b9d"];
   return (
     <div className="flex h-24 items-center justify-center rounded-lg" style={{ background: "linear-gradient(135deg,#2b4a6b,#6b4a2b 60%,#3a5a3a)" }}>
-      <div className="grid grid-cols-3 gap-1" style={{ opacity: c.opacity / 100, fontFamily: c.font }}>
+      <div className="grid grid-cols-3" style={{ opacity: c.opacity / 100, fontFamily: c.font, gap: Math.max(1, (c.key_gap ?? 6) / 2) }}>
         {keys.map((k, i) => {
           const down = k === "Z" || k === "D";
           const hue = rainbow[i];
           const on = c.rgb_mode === "off" ? c.pressed_color : hue;
           const idle = c.rgb_mode === "wave" ? `color-mix(in srgb, ${c.key_color} 55%, ${hue})` : c.key_color;
           const bg = down ? on : c.outline ? "transparent" : idle;
-          const border = !down && c.outline ? `2px solid ${c.rgb_mode === "wave" ? hue : c.pressed_color}` : "2px solid transparent";
+          const border = !down && c.outline ? `2px solid ${c.rgb_mode === "wave" ? hue : c.pressed_color}` : c.border_color ? `2px solid ${c.border_color}` : "2px solid transparent";
           return (
-            <div key={k} className="flex h-7 w-7 items-center justify-center text-xs font-bold" style={{ background: bg, border, borderRadius: c.rounded ? 6 : 1, color: down && c.pressed_color.toUpperCase() === c.text_color.toUpperCase() ? "#111" : c.text_color, boxShadow: down && c.fade_ms > 0 ? `0 0 10px ${on}` : undefined }}>{k}</div>
+            <div key={k} className="flex h-7 w-7 items-center justify-center font-bold" style={{ fontSize: 12 * (c.text_scale ?? 100) / 100, background: bg, border, borderRadius: c.rounded ? 6 : 1, color: down && c.pressed_color.toUpperCase() === c.text_color.toUpperCase() ? "#111" : c.text_color, boxShadow: down && c.fade_ms > 0 ? `0 0 10px ${on}` : undefined }}>{(c.show_labels ?? true) ? k : ""}</div>
           );
         })}
       </div>

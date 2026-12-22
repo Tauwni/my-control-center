@@ -37,7 +37,7 @@ pub fn init(c: &Connection) -> Result<(), String> {
     for col in ["avg_fps REAL", "low_fps REAL", "max_vram REAL", "max_hotspot REAL", "crashed INTEGER"] {
         let _ = c.execute(&format!("ALTER TABLE sessions ADD COLUMN {col}"), []);
     }
-    Ok(())
+    crate::energy::init(c)
 }
 
 /// FPS measured by the AMD driver during a session.
@@ -68,6 +68,14 @@ pub struct GameSession {
     pub max_hotspot: Option<f64>,
     pub max_vram: Option<f64>,
     pub crashed: bool,
+    /// energy: whole PC (estimate included), its cost, and the measured CPU + GPU power
+    pub kwh: Option<f64>,
+    pub cost: Option<f64>,
+    pub avg_w: Option<f64>,
+    pub avg_gpu_temp: Option<f64>,
+    pub fps_n: i64,
+    /// AMD settings read in the driver during the session (JSON), None = unknown or changed meanwhile
+    pub amd: Option<String>,
 }
 
 #[derive(Serialize, Default, Clone)]
@@ -107,8 +115,9 @@ pub fn game_detail(c: &Connection, game_id: &str) -> Result<GameDetail, String> 
     d.low_fps = low_fps(c, "SELECT f.fps FROM fps f JOIN sessions s ON s.id = f.session WHERE s.game_id = ?1 AND f.fps > 0 ORDER BY f.fps", game_id);
     let mut st = c
         .prepare(
-            "SELECT id,start,end,avg_fps,low_fps,avg_gpu,max_gpu_temp,max_hotspot,max_vram,COALESCE(crashed,0)
-             FROM sessions WHERE game_id = ?1 ORDER BY start DESC LIMIT 30",
+            "SELECT id,start,end,avg_fps,low_fps,avg_gpu,max_gpu_temp,max_hotspot,max_vram,COALESCE(crashed,0),
+                    wh / 1000.0, cost, CASE WHEN e_ms > 0 THEN m_wh * 3600000.0 / e_ms END, avg_gpu_temp, COALESCE(fps_n,0), amd
+             FROM sessions WHERE game_id = ?1 ORDER BY start DESC LIMIT 60",
         )
         .map_err(|e| e.to_string())?;
     d.history = st
@@ -124,6 +133,12 @@ pub fn game_detail(c: &Connection, game_id: &str) -> Result<GameDetail, String> 
                 max_hotspot: r.get(7)?,
                 max_vram: r.get(8)?,
                 crashed: r.get::<_, i64>(9)? != 0,
+                kwh: r.get(10)?,
+                cost: r.get(11)?,
+                avg_w: r.get(12)?,
+                avg_gpu_temp: r.get(13)?,
+                fps_n: r.get(14)?,
+                amd: r.get(15)?,
             })
         })
         .map_err(|e| e.to_string())?
@@ -247,6 +262,7 @@ pub fn end_session(c: &Connection, id: i64) -> Result<(), String> {
         params![id, now],
     )
     .map_err(|e| e.to_string())?;
+    c.execute(&format!("UPDATE sessions SET {} WHERE id = ?1", crate::energy::SESSION_AVG), params![id, now]).map_err(|e| e.to_string())?;
     if let Some(l) = low_fps(c, "SELECT fps FROM fps WHERE session = ?1 AND fps > 0 ORDER BY fps", id) {
         let _ = c.execute("UPDATE sessions SET low_fps = ?2 WHERE id = ?1", params![id, l]);
     }

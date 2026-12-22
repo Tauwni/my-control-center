@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, House, Image, Minus, Monitor, Palette, Settings as SettingsIcon, Square, X, Zap,
+  Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, House, Image, Minus, Monitor, Palette, PlugZap, Settings as SettingsIcon, Square, X, Zap,
   Code2,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -17,6 +17,7 @@ import WallpaperStudio from "./pages/WallpaperStudio";
 import WindowsManager from "./pages/WindowsManager";
 import PlayStation from "./pages/PlayStation";
 import Automation from "./pages/Automation";
+import Power from "./pages/Power";
 import Statistics from "./pages/Statistics";
 import Settings from "./pages/Settings";
 import StorageAnalyzer from "./pages/StorageAnalyzer";
@@ -29,7 +30,7 @@ import { scroller } from "./lib/memory";
 import { FirstRun } from "./components/Setup";
 import { UpdateBanner } from "./components/Updates";
 
-export type PageId = "home" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "settings" | "developer";
+export type PageId = "home" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "power" | "settings" | "developer";
 
 type NavItem = { id: PageId; label: string; icon: ReactNode };
 const NAV: { group: string; items: NavItem[] }[] = [
@@ -43,6 +44,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     { id: "cooling", label: "Ventilation", icon: <Fan size={18} /> },
     { id: "amd", label: "Carte AMD", icon: <Zap size={18} /> },
     { id: "windows", label: "Windows", icon: <Monitor size={18} /> },
+    { id: "power", label: "Consommation", icon: <PlugZap size={18} /> },
     { id: "stats", label: "Statistiques", icon: <Activity size={18} /> },
   ] },
   { group: "Ambiance", items: [
@@ -131,6 +133,7 @@ export default function App() {
     playstation: <PlayStation />,
     automation: <Automation />,
     stats: <Statistics />,
+    power: <Power />,
     settings: <Settings />,
     developer: <Developer />,
   };

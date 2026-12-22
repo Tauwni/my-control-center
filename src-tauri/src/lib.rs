@@ -10,6 +10,7 @@ pub mod config;
 pub mod nvml;
 pub mod crash;
 pub mod diagnostics;
+pub mod energy;
 pub mod cooling;
 pub mod games;
 pub mod logger;
@@ -46,6 +47,8 @@ pub struct MiniPoint {
     pub ram: f64,
     pub rx: f64,
     pub tx: f64,
+    /// measured CPU + GPU power
+    pub watts: Option<f64>,
 }
 
 pub struct AppState {
@@ -300,6 +303,7 @@ fn monitor_loop(st: Arc<AppState>) {
     let mut last_purge = Instant::now() - Duration::from_secs(86400);
     let mut last_alert: HashMap<&'static str, Instant> = HashMap::new();
     let mut rp_running = false;
+    let mut meter = energy::Meter::default();
     let mut last_lhm_check = Instant::now() - Duration::from_secs(25);
     loop {
         let t0 = Instant::now();
@@ -325,6 +329,7 @@ fn monitor_loop(st: Arc<AppState>) {
                 ram: snap.ram.percent,
                 rx: snap.net_rx_bps,
                 tx: snap.net_tx_bps,
+                watts: snap.cpu.power.zip(snap.gpu.power).map(|(a, b)| a + b),
             });
             while r.len() > 600 {
                 r.pop_front();
@@ -350,10 +355,16 @@ fn monitor_loop(st: Arc<AppState>) {
         // statistics
         if cfg.stats.enabled && last_sample.elapsed().as_secs() >= cfg.stats.sample_interval_s.max(1) {
             last_sample = Instant::now();
-            let _ = st.with_db(|c| stats::insert_sample(c, &snap));
+            let playing: Vec<i64> = st.running_games.lock().unwrap().values().copied().filter(|id| *id > 0).collect();
+            let sample = energy::Sample { ts: snap.ts, cpu: snap.cpu.power, gpu: snap.gpu.power, cpu_load: snap.cpu.load, gpu_load: snap.gpu.load.unwrap_or(0.0) };
+            let _ = st.with_db(|c| {
+                stats::insert_sample(c, &snap)?;
+                meter.record(c, &cfg.power, cfg.stats.sample_interval_s, sample, &playing)
+            });
             if last_purge.elapsed().as_secs() > 3600 {
                 last_purge = Instant::now();
-                let _ = st.with_db(|c| stats::purge(c, cfg.stats.retention_days));
+                // the daily summary first: samples are deleted only once summarized
+                let _ = st.with_db(|c| energy::summarize_days(c).and_then(|_| stats::purge(c, cfg.stats.retention_days)));
                 logger::purge_old(30);
             }
         }
@@ -1712,7 +1723,28 @@ async fn stats_export(st: Shared<'_>, from: i64, to: i64, path: String) -> Resul
 #[tauri::command]
 async fn stats_clear(st: Shared<'_>) -> Result<(), String> {
     let st = st.inner().clone();
-    blocking(move || st.with_db(|c| c.execute_batch("DELETE FROM samples; DELETE FROM sessions; DELETE FROM launches; DELETE FROM rp_tests;").map_err(|e| e.to_string()))).await
+    blocking(move || st.with_db(|c| c.execute_batch("DELETE FROM samples; DELETE FROM sessions; DELETE FROM launches; DELETE FROM rp_tests; DELETE FROM fps; DELETE FROM energy; DELETE FROM days;").map_err(|e| e.to_string()))).await
+}
+
+// ============================================================ commands: electricity
+
+#[tauri::command]
+async fn power_report(st: Shared<'_>, period: String) -> Result<energy::Report, String> {
+    let st = st.inner().clone();
+    blocking(move || st.with_db(|c| energy::report(c, &period))).await
+}
+
+#[tauri::command]
+async fn power_month(st: Shared<'_>, year: i32, month: u32) -> Result<energy::MonthReport, String> {
+    let st = st.inner().clone();
+    blocking(move || st.with_db(|c| energy::month(c, year, month))).await
+}
+
+#[tauri::command]
+async fn power_summary(st: Shared<'_>) -> Result<energy::Summary, String> {
+    let st = st.inner().clone();
+    let cfg = st.cfg.lock().unwrap().power.clone();
+    blocking(move || st.with_db(|c| energy::summary(c, &cfg))).await
 }
 
 // ============================================================ entry point
@@ -1721,8 +1753,14 @@ pub fn run() {
     let cfg = config::load();
     logger::info("app", "Démarrage de MY CONTROL CENTER");
     let db = match stats::open() {
-        Ok(c) => {
+        Ok(mut c) => {
             stats::close_dangling(&c);
+            let manual: Vec<String> = cfg.games.manual.iter().map(|g| g.id.clone()).collect();
+            match energy::backfill(&mut c, &cfg.power, cfg.stats.sample_interval_s, &manual) {
+                Ok(true) => logger::info("stats", "Consommation calculée pour l'historique déjà enregistré"),
+                Ok(false) => {}
+                Err(e) => logger::error("stats", format!("Consommation de l'historique : {e}")),
+            }
             Some(c)
         }
         Err(e) => {
@@ -1791,7 +1829,7 @@ pub fn run() {
             win_info, win_set, win_action,
             ps_status, ps_discover, ps_ping, rp_launch, rp_window, rp_profiles, rp_apply_profile, rp_run_test, rp_tests,
             automation_log, automation_test,
-            stats_history, stats_sessions, stats_playtime, stats_export, stats_clear,
+            stats_history, stats_sessions, stats_playtime, stats_export, stats_clear, power_report, power_month, power_summary,
         ])
         .build(tauri::generate_context!())
         .expect("erreur au démarrage de MY CONTROL CENTER")

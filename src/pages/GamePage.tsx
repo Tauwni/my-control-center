@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Activity, AlertOctagon, ArrowLeft, Bot, Clock, ExternalLink, EyeOff, FolderOpen, Gauge as GaugeIcon, Play, SlidersHorizontal, Star, Trash2, Wrench } from "lucide-react";
 import { Button, Card, Field, Notice, StatusBadge } from "../components/ui";
+import { BeforeAfter } from "../components/BeforeAfter";
 import { GameArt } from "../components/GameArt";
 import { launchGame } from "../lib/launch";
 import { useGameTint } from "../lib/tint";
@@ -156,12 +157,14 @@ export default function GamePage({ g, running, onBack, backLabel = "Mes jeux", o
           )}
         </Card>
 
+        {vendor === "amd" && d && <BeforeAfter history={d.history} />}
+
         <Card className="col-span-12" title="Dernières sessions" icon={<Activity size={16} />}>
           {!d?.history.length ? (
             <p className="text-sm text-muted">Aucune partie enregistrée : les sessions sont mesurées dès que le jeu tourne avec MY CONTROL CENTER ouvert (même réduit).</p>
           ) : (
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-muted"><th className="pb-2">Début</th><th>Durée</th><th>FPS moyen</th><th>1 % low</th><th>GPU max</th><th>Point chaud max</th><th>VRAM max</th><th></th></tr></thead>
+              <thead><tr className="text-left text-xs text-muted"><th className="pb-2">Début</th><th>Durée</th><th>FPS moyen</th><th>1 % low</th><th>GPU max</th><th>Point chaud max</th><th>VRAM max</th><th>Énergie</th><th>Coût</th><th></th></tr></thead>
               <tbody>
                 {d.history.map((s) => (
                   <tr key={s.id} className="border-t border-line/50">
@@ -172,6 +175,8 @@ export default function GamePage({ g, running, onBack, backLabel = "Mes jeux", o
                     <td className="tabular-nums">{num(s.max_gpu_temp, 0, "°C")}</td>
                     <td className="tabular-nums">{num(s.max_hotspot, 0, "°C")}</td>
                     <td className="tabular-nums">{s.max_vram != null ? `${num(s.max_vram / 1024, 1)} Go` : "—"}</td>
+                    <td className="tabular-nums">{num(s.kwh, 2, "kWh")}</td>
+                    <td className="tabular-nums">{num(s.cost, 2, "€")}</td>
                     <td>{s.crashed && <StatusBadge status="error">Crash</StatusBadge>}</td>
                   </tr>
                 ))}

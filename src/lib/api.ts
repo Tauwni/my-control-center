@@ -33,7 +33,7 @@ export interface Snapshot {
   lhm_ok: boolean; lhm_error: string; gpu_counters_ok: boolean;
   sensors: Sensor[];
 }
-export interface MiniPoint { ts: number; cpu: number; gpu: number | null; cpu_temp: number | null; gpu_temp: number | null; ram: number; rx: number; tx: number }
+export interface MiniPoint { ts: number; cpu: number; gpu: number | null; cpu_temp: number | null; gpu_temp: number | null; ram: number; rx: number; tx: number; watts: number | null }
 export interface StaticInfo { gpu_name: string; gpu_vendor: "amd" | "nvidia" | "intel" | "other" | ""; gpu_driver: string; gpu_driver_date: string; gpu_vram_mb: number | null; ram_speed: number | null; os: string; board: string; gateway: string }
 
 export interface RgbProfile { name: string; kind: string; colors: string[]; effect: string; speed: number; brightness: number; devices: string[]; openrgb_profile: string }
@@ -48,6 +48,7 @@ export interface AppConfig {
   appearance: { theme: string; primary: string; secondary: string; background: string; transparency: number; scale: number; animations: boolean; density: string };
   hardware: { poll_ms: number; lhm_url: string; lhm_path: string; cpu_temp_alert: number; gpu_temp_alert: number; latency_host: string; lhm_background: boolean };
   stats: { enabled: boolean; sample_interval_s: number; retention_days: number };
+  power: PowerCfg;
   rgb: { host: string; port: number; openrgb_path: string; profiles: RgbProfile[]; active_profile: string; software: RgbSoftwareCfg };
   cooling: { fancontrol_path: string; profiles: FanProfile[]; active_profile: string; safe_config: string };
   games: { manual: ManualGame[]; favorites: string[]; hidden: string[]; categories: Record<string, string>; amd: Record<string, AmdSet[]> };
@@ -60,6 +61,22 @@ export interface AppConfig {
   overlay: OverlayCfg;
   input_overlay: InputOverlayCfg;
   overlay_themes: SavedTheme[];
+}
+
+export interface PowerCfg { base_w: number; psu_efficiency: number; option: string; price_base: number; price_peak: number; price_off_peak: number; off_peak: { from: string; to: string }[]; price_date: string }
+export interface PowerReport {
+  buckets: { ts: number; cpu: number; gpu: number; other: number; cost: number; ms: number }[];
+  measured_kwh: number; other_kwh: number; cost: number; ms: number; missing_ms: number;
+  avg_w: number | null; peak_w: number | null; idle_w: number | null; game_w: number | null;
+  games: { game_id: string; name: string; ms: number; kwh: number; cost: number; avg_w: number | null; avg_fps: number | null; fps_per_w: number | null }[];
+}
+export interface MonthStats { play_ms: number; top_game: [string, number] | null; best_fps: [string, number] | null; kwh: number; cost: number; ms: number }
+export interface MonthReport { year: number; month: number; partial: boolean; cur: MonthStats; prev: MonthStats }
+export interface PowerSummary {
+  psu: { cpu_peak: number | null; gpu_peak: number | null; need_w: number | null; advice_w: number | null; game_ms: number };
+  heat: { state: "none" | "stable" | "warmer"; game: string; before: number; now: number };
+  days: { day: string; cpu_busy: number | null; gpu_busy: number | null; cpu_idle: number | null; gpu_idle: number | null }[];
+  since: number | null;
 }
 
 export interface OverlayCfg {
@@ -130,7 +147,7 @@ export interface ModuleDiag { module: string; status: "ok" | "partial" | "missin
 export interface AmdSet { id: string; field: string; value: number }
 export interface AdlxSetting { id: string; supported: boolean; enabled: boolean; value: number | null; value2: number | null; min: number; max: number; step: number; error: string }
 export interface AdlxStatus { available: boolean; error: string; version: string; gpu: string; settings: AdlxSetting[] }
-export interface GameSession { id: number; start: number; end: number | null; avg_fps: number | null; low_fps: number | null; avg_gpu: number | null; max_gpu_temp: number | null; max_hotspot: number | null; max_vram: number | null; crashed: boolean }
+export interface GameSession { id: number; start: number; end: number | null; avg_fps: number | null; low_fps: number | null; avg_gpu: number | null; max_gpu_temp: number | null; max_hotspot: number | null; max_vram: number | null; crashed: boolean; kwh: number | null; cost: number | null; avg_w: number | null; avg_gpu_temp: number | null; fps_n: number; amd: string | null }
 export interface GameDetail { total_ms: number; sessions: number; last: number | null; avg_fps: number | null; low_fps: number | null; fps_samples: number; history: GameSession[] }
 export interface CrashEvent { ts: number; kind: string; app: string; module: string; code: string; detail: string }
 export interface CrashInfo { ts: number; summary: string; events: CrashEvent[] }

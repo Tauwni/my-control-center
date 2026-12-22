@@ -126,7 +126,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         const s = e.payload;
         setSnap(s);
         setRecent((r) => {
-          const p: MiniPoint = { ts: s.ts, cpu: s.cpu.load, gpu: s.gpu.load, cpu_temp: s.cpu.temp, gpu_temp: s.gpu.temp, ram: s.ram.percent, rx: s.net_rx_bps, tx: s.net_tx_bps };
+          const p: MiniPoint = { ts: s.ts, cpu: s.cpu.load, gpu: s.gpu.load, cpu_temp: s.cpu.temp, gpu_temp: s.gpu.temp, ram: s.ram.percent, rx: s.net_rx_bps, tx: s.net_tx_bps, watts: s.cpu.power != null && s.gpu.power != null ? s.cpu.power + s.gpu.power : null };
           const next = r.length >= 600 ? r.slice(r.length - 599) : r.slice();
           next.push(p);
           return next;

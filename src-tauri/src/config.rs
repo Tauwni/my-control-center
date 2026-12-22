@@ -11,6 +11,7 @@ pub struct AppConfig {
     pub appearance: Appearance,
     pub hardware: HardwareCfg,
     pub stats: StatsCfg,
+    pub power: PowerCfg,
     pub rgb: RgbCfg,
     pub cooling: CoolingCfg,
     pub games: GamesCfg,
@@ -200,6 +201,7 @@ impl Default for AppConfig {
             appearance: Appearance::default(),
             hardware: HardwareCfg::default(),
             stats: StatsCfg::default(),
+            power: PowerCfg::default(),
             rgb: RgbCfg::default(),
             cooling: CoolingCfg::default(),
             games: GamesCfg::default(),
@@ -299,6 +301,47 @@ pub struct StatsCfg {
 impl Default for StatsCfg {
     fn default() -> Self {
         Self { enabled: true, sample_interval_s: 10, retention_days: 90 }
+    }
+}
+
+/// A time range of the day, "HH:MM" (may cross midnight).
+#[derive(Clone, Serialize, Deserialize, Default, Debug, PartialEq)]
+#[serde(default)]
+pub struct HourRange {
+    pub from: String,
+    pub to: String,
+}
+
+/// Electricity: what the sensors cannot see, and the price of a kWh.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PowerCfg {
+    /// motherboard, RAM, disks, fans (estimate, W)
+    pub base_w: f64,
+    /// efficiency of the power supply (estimate, %)
+    pub psu_efficiency: f64,
+    /// "base" (one price) or "hphc" (peak / off-peak)
+    pub option: String,
+    /// euros per kWh, taxes included
+    pub price_base: f64,
+    pub price_peak: f64,
+    pub price_off_peak: f64,
+    pub off_peak: Vec<HourRange>,
+    /// date of these prices, "YYYY-MM-DD"
+    pub price_date: String,
+}
+impl Default for PowerCfg {
+    fn default() -> Self {
+        Self {
+            base_w: 45.0,
+            psu_efficiency: 88.0,
+            option: "base".into(),
+            price_base: 0.2001,
+            price_peak: 0.2142,
+            price_off_peak: 0.1589,
+            off_peak: vec![HourRange { from: "22:00".into(), to: "06:00".into() }],
+            price_date: "2026-12-01".into(),
+        }
     }
 }
 

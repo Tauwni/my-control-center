@@ -53,7 +53,7 @@ export interface Trigger { kind: string; game_id: string }
 export interface Action { kind: string; value: string }
 export interface Rule { id: string; name: string; enabled: boolean; trigger: Trigger; actions: Action[]; restore_on_stop: boolean }
 export interface AppConfig {
-  general: { simulation_mode: boolean; start_with_windows: boolean; minimize_to_tray: boolean; setup_done: boolean; language: string };
+  general: { simulation_mode: boolean; start_with_windows: boolean; minimize_to_tray: boolean; setup_done: boolean; language: string; auto_update: boolean };
   appearance: { theme: string; primary: string; secondary: string; background: string; transparency: number; scale: number; animations: boolean; density: string };
   hardware: { poll_ms: number; lhm_url: string; lhm_path: string; cpu_temp_alert: number; gpu_temp_alert: number; latency_host: string; lhm_background: boolean };
   stats: { enabled: boolean; sample_interval_s: number; retention_days: number };

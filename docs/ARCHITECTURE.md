@@ -55,6 +55,7 @@ src/
 ## Flux de données
 
 - Une boucle de fond lit les capteurs (toutes les 1 s par défaut), garde 10 minutes en mémoire, enregistre un échantillon SQLite toutes les 10 s et envoie un événement `snapshot` à l'interface.
+- **Mises à jour** (`components/Updates.tsx`, `lib/update.ts`) : recherche à l'ouverture puis toutes les 6 h, téléchargement, 15 s de délai, installation. La commande Rust `update_allowed` dit non pendant un jeu, un lancement, Remote Play, tant que des réglages du pilote sont à rétablir, en mode simulation ou si l'option `general.auto_update` est coupée. La dernière version tentée est mémorisée : un échec n'est jamais relancé tout seul. `release.ps1` retire les chemins du PC de l'exe et refuse de publier si le nom d'utilisateur Windows y reste.
 - **En jeu** : relevés toutes les 3 s (1 s si l'overlay est actif), interface mise à jour toutes les 5 s. **Fenêtre réduite** : la vue web est masquée, aucun événement ni dessin. Alertes, FPS et statistiques continuent.
 - Toutes les 3 s elle détecte les jeux et PS Remote Play en cours. Elle ouvre ou ferme les sessions de statistiques et déclenche les automatisations.
 - LibreHardwareMonitor est sondé en 250 ms (TCP) avant chaque lecture. En cas d'échec, il est retenté toutes les 10 s, ce qui ne ralentit jamais la boucle.

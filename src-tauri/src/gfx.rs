@@ -110,6 +110,11 @@ fn outcomes(driver: &dyn Driver, asked: &[Row], read: &[Row]) -> Vec<Outcome> {
 }
 
 impl Engine {
+    /// Driver settings are changed for a game right now.
+    pub fn busy(&self) -> bool {
+        !self.p.games.is_empty()
+    }
+
     pub fn new(driver: Box<dyn Driver>, path: PathBuf) -> Self {
         let p = std::fs::read_to_string(&path).ok().map(|s| parse(&s)).unwrap_or_default();
         Self { driver, path, p }

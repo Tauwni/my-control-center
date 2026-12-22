@@ -1086,7 +1086,11 @@
 "services : {0}": "services: {0}",
 "1 heure": "1 hour",
 "on": "on",
-"off": "off"
+"off": "off",
+"MY CONTROL CENTER est passé à la version {0}.": "MY CONTROL CENTER has been updated to version {0}.",
+"Version {0} prête : redémarrage dans {1} s.": "Version {0} ready: restarting in {1} s.",
+"Installer les mises à jour automatiquement (jamais pendant un jeu)": "Install updates automatically (never during a game)",
+"1 an": "1 year"
 },
 "rust": {
 "valeur refusée": "value refused",

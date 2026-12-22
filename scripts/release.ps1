@@ -33,6 +33,8 @@ Set-Version "src-tauri\Cargo.toml" '^version = "[^"]+"' "version = `"$Version`""
 # 2. signed build
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content $key -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+# Rust writes source paths into the exe: without this the Windows user name of the builder would be published
+$env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$root=."
 $ErrorActionPreference = "Continue"   # npx writes progress to stderr
 npx tauri build
 $code = $LASTEXITCODE
@@ -43,6 +45,8 @@ if ($code -ne 0) { throw "Échec du build" }
 $nsis = "src-tauri\target\release\bundle\nsis"
 $setup = Get-ChildItem $nsis -Filter "*_${Version}_x64-setup.exe" | Select-Object -First 1
 if (-not $setup) { throw "Installateur introuvable dans $nsis" }
+$exe = Join-Path $root "src-tauri\target\release\my-control-center.exe"
+if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe)) -match [regex]::Escape("\Users\$env:USERNAME")) { throw "Le nom d'utilisateur Windows est resté dans l'exe" }
 $out = Join-Path $root "release\v$Version"
 New-Item -ItemType Directory -Force $out | Out-Null
 $asset = "MyControlCenter_${Version}_x64-setup.exe"

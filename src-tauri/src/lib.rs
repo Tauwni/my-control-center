@@ -1242,6 +1242,20 @@ fn discord_builtin() -> bool {
     discord::valid_id(discord::APP_ID)
 }
 
+/// Whether a new version may be installed now without being asked: the app restarts, so never around a game.
+#[tauri::command]
+fn update_allowed(st: Shared<'_>) -> bool {
+    let (on, simulated) = {
+        let c = st.cfg.lock().unwrap();
+        (c.general.auto_update, c.general.simulation_mode)
+    };
+    on && !simulated
+        && st.running_games.lock().unwrap().is_empty()
+        && st.launching.lock().unwrap().is_empty()
+        && st.rp_session.lock().unwrap().is_none()
+        && !st.gfx.lock().unwrap().busy()
+}
+
 /// Language of the interface, asked before it loads.
 #[tauri::command]
 fn language() -> &'static str {
@@ -2133,7 +2147,7 @@ pub fn run() {
             rgb_status, rgb_effect, rgb_stop, rgb_mode, rgb_device_color, rgb_apply_profile, rgb_start_openrgb,
             rgbsoft_status, rgbsoft_stop, rgbsoft_restart, lhm_background_status, lhm_background_set, rgb_restore_original,
             cooling_status, cooling_switch, cooling_apply_profile, cooling_restore_safe,
-            games_list, games_extra, game_launch, discord_status, discord_builtin, language, game_profile, game_update, game_add_manual, game_remove_manual,
+            games_list, games_extra, game_launch, discord_status, discord_builtin, language, update_allowed, game_profile, game_update, game_add_manual, game_remove_manual,
             amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, games_overview, diag_report, diag_open_issue, diag_issue_text, dev_mode, dev_reports, theme_export, theme_import, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
             wp_status, wp_control, wp_open, wp_profile,
             win_info, win_set, win_action,

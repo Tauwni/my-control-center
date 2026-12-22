@@ -237,10 +237,12 @@ pub struct General {
     pub setup_done: bool,
     /// "auto" (language of Windows), "fr", "en", "de" or "es"
     pub language: String,
+    /// install new versions by itself, when nothing is running
+    pub auto_update: bool,
 }
 impl Default for General {
     fn default() -> Self {
-        Self { simulation_mode: false, start_with_windows: false, minimize_to_tray: false, setup_done: false, language: "auto".into() }
+        Self { simulation_mode: false, start_with_windows: false, minimize_to_tray: false, setup_done: false, language: "auto".into(), auto_update: true }
     }
 }
 

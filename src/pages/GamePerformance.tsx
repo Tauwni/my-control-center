@@ -60,7 +60,7 @@ export default function GamePerformance({ known, onOpen }: { known: Set<string>;
     <div>
       <div className="mb-4 flex gap-1">
         {[7, 30, 90, 365].map((d) => (
-          <button key={d} onClick={() => setDays(d)} className={`rounded-lg px-3 py-1 text-sm ${days === d ? "bg-primary/20 text-fg" : "text-muted hover:text-fg"}`}>{d === 365 ? "1 an" : t("{0} jours", d)}</button>
+          <button key={d} onClick={() => setDays(d)} className={`rounded-lg px-3 py-1 text-sm ${days === d ? "bg-primary/20 text-fg" : "text-muted hover:text-fg"}`}>{d === 365 ? t("1 an") : t("{0} jours", d)}</button>
         ))}
       </div>
       {ov.sessions === 0 ? (

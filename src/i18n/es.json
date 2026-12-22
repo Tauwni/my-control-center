@@ -1090,7 +1090,11 @@
 "services : {0}": "servicios: {0}",
 "1 heure": "1 hora",
 "on": "activado",
-"off": "desactivado"
+"off": "desactivado",
+"MY CONTROL CENTER est passé à la version {0}.": "MY CONTROL CENTER se ha actualizado a la versión {0}.",
+"Version {0} prête : redémarrage dans {1} s.": "Versión {0} lista: reinicio en {1} s.",
+"Installer les mises à jour automatiquement (jamais pendant un jeu)": "Instalar las actualizaciones automáticamente (nunca durante un juego)",
+"1 an": "1 año"
 },
 "rust": {
 "valeur refusée": "valor rechazado",

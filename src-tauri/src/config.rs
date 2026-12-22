@@ -20,6 +20,8 @@ pub struct AppConfig {
     pub automation: AutomationCfg,
     pub remote_play: RemotePlayCfg,
     pub notifications: NotificationsCfg,
+    pub discord: DiscordCfg,
+    pub steam: SteamCfg,
     pub dashboard_shortcuts: Vec<Shortcut>,
     pub overlay: OverlayCfg,
     pub input_overlay: InputOverlayCfg,
@@ -210,6 +212,8 @@ impl Default for AppConfig {
             automation: AutomationCfg::default(),
             remote_play: RemotePlayCfg::default(),
             notifications: NotificationsCfg::default(),
+            discord: DiscordCfg::default(),
+            steam: SteamCfg::default(),
             overlay: OverlayCfg::default(),
             input_overlay: InputOverlayCfg::default(),
             overlay_themes: vec![],
@@ -654,6 +658,35 @@ pub struct NotificationsCfg {
 impl Default for NotificationsCfg {
     fn default() -> Self {
         Self { temp_alerts: true, automation_toasts: true }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiscordCfg {
+    pub enabled: bool,
+    /// application ID of the Discord developer portal (public, not a secret)
+    pub app_id: String,
+}
+impl Default for DiscordCfg {
+    fn default() -> Self {
+        Self { enabled: true, app_id: String::new() }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SteamCfg {
+    /// put the Steam window away once a Steam game runs
+    pub hide_window: bool,
+    /// close Steam after the game, when the app opened it
+    pub quit_after: bool,
+    /// time left to the cloud saves, in seconds
+    pub quit_delay_s: u64,
+}
+impl Default for SteamCfg {
+    fn default() -> Self {
+        Self { hide_window: true, quit_after: false, quit_delay_s: 60 }
     }
 }
 

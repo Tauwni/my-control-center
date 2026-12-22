@@ -209,9 +209,9 @@ fn find_file(dir: &Path, names: &[&str], depth: u32) -> Option<PathBuf> {
     None
 }
 
-fn steam_games() -> Vec<Game> {
-    let Some(root) = steam_root() else { return vec![] };
-    let mut libs = vec![root.clone()];
+/// Every Steam library folder of this PC.
+pub fn steam_libs(root: &Path) -> Vec<PathBuf> {
+    let mut libs = vec![root.to_path_buf()];
     if let Ok(s) = std::fs::read_to_string(root.join(r"steamapps\libraryfolders.vdf")) {
         for (k, v) in vdf_pairs(&s) {
             if k == "path" {
@@ -223,9 +223,14 @@ fn steam_games() -> Vec<Game> {
             }
         }
     }
+    libs
+}
+
+fn steam_games() -> Vec<Game> {
+    let Some(root) = steam_root() else { return vec![] };
     let cache = root.join(r"appcache\librarycache");
     let mut out = Vec::new();
-    for lib in libs {
+    for lib in steam_libs(&root) {
         let apps = lib.join("steamapps");
         let Ok(rd) = std::fs::read_dir(&apps) else { continue };
         for e in rd.flatten() {

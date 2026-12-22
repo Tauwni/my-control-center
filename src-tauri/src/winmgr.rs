@@ -263,23 +263,30 @@ pub struct Display {
     pub primary: bool,
 }
 
+/// Path of a program, in lower case.
+pub fn process_path(pid: u32) -> Option<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::System::Threading::*;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut buf, mut n) = ([0u16; 1024], 1024u32);
+        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n).is_ok();
+        let _ = windows::Win32::Foundation::CloseHandle(h);
+        ok.then(|| String::from_utf16_lossy(&buf[..n as usize]).to_lowercase())
+    }
+}
+
 /// Refresh rate of the screen showing this game, when its window is in front.
 /// Only the path of the process is read (same as the Task Manager): the game is not touched.
 pub fn foreground_hz(g: &crate::games::Game) -> Option<u32> {
-    use windows::core::{PCWSTR, PWSTR};
-    use windows::Win32::Foundation::CloseHandle;
+    use windows::core::PCWSTR;
     use windows::Win32::Graphics::Gdi::*;
-    use windows::Win32::System::Threading::*;
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     unsafe {
         let w = GetForegroundWindow();
         let mut pid = 0;
         GetWindowThreadProcessId(w, Some(&mut pid));
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let (mut buf, mut n) = ([0u16; 1024], 1024u32);
-        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n).is_ok();
-        let _ = CloseHandle(h);
-        let path = ok.then(|| String::from_utf16_lossy(&buf[..n as usize]).to_lowercase())?;
+        let path = process_path(pid)?;
         let name = path.rsplit('\\').next().unwrap_or("").to_string();
         if crate::games::running(std::slice::from_ref(g), &[(name, path)]).is_empty() {
             return None;

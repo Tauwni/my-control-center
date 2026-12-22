@@ -1,4 +1,5 @@
 import { SetupPanel } from "../components/Setup";
+import { LauncherSettings } from "../components/LauncherSettings";
 import { UpdatePanel } from "../components/Updates";
 import { DiagReportCard } from "../components/DiagReport";
 import { useState } from "react";
@@ -9,9 +10,9 @@ import { call, type AppConfig, type LogEntry, type ModuleDiag } from "../lib/api
 import { time } from "../lib/format";
 import { useAction, useConfig, useLoad } from "../lib/store";
 
-type Cat = "general" | "appearance" | "hardware" | "integrations" | "notifications" | "storage" | "shortcuts" | "backup" | "privacy" | "logs" | "diagnostics";
+type Cat = "general" | "launcher" | "appearance" | "hardware" | "integrations" | "notifications" | "storage" | "shortcuts" | "backup" | "privacy" | "logs" | "diagnostics";
 const CATS: [Cat, string][] = [
-  ["general", "Général"], ["appearance", "Apparence"], ["hardware", "Matériel"], ["integrations", "Intégrations"], ["notifications", "Notifications"],
+  ["general", "Général"], ["launcher", "Discord et Steam"], ["appearance", "Apparence"], ["hardware", "Matériel"], ["integrations", "Intégrations"], ["notifications", "Notifications"],
   ["storage", "Stockage & statistiques"], ["shortcuts", "Raccourcis"], ["backup", "Sauvegarde"], ["privacy", "Confidentialité"], ["logs", "Journaux"], ["diagnostics", "Diagnostics"],
 ];
 
@@ -66,6 +67,8 @@ export default function Settings() {
               <SetupPanel />
             </Card>
           )}
+
+          {cat === "launcher" && <LauncherSettings />}
 
           {cat === "appearance" && (
             <Card title="Apparence">

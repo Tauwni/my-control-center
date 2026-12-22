@@ -10,6 +10,7 @@ pub mod config;
 pub mod nvml;
 pub mod crash;
 pub mod diagnostics;
+pub mod discord;
 pub mod energy;
 pub mod cooling;
 pub mod games;
@@ -25,6 +26,7 @@ pub mod rgb;
 pub mod rgbsoft;
 pub mod sensors;
 pub mod stats;
+pub mod steam;
 pub mod storage;
 pub mod themes;
 pub mod util;
@@ -36,6 +38,7 @@ use config::AppConfig;
 use sensors::{Snapshot, StaticInfo};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -74,6 +77,12 @@ pub struct AppState {
     pub gfx_last: Mutex<HashMap<String, Vec<gfx::Outcome>>>,
     /// games started from the app and not seen running yet
     pub launching: Mutex<HashMap<String, Instant>>,
+    /// "off", "bad_id", "refused", "closed" or "connected"
+    pub discord: Mutex<String>,
+    /// Steam was not running when a game was started from here: we opened it
+    pub steam_ours: AtomicBool,
+    /// process id of the Steam we opened (0 = none): a Steam the user started again is theirs
+    pub steam_pid: AtomicU32,
 }
 
 impl AppState {
@@ -180,6 +189,64 @@ impl AppState {
             logger::info("amd", "Réglages AMD d'avant le jeu rétablis et vérifiés");
         } else {
             logger::warn("amd", format!("Pas encore rétabli : {} (nouvel essai au prochain démarrage)", left.join(", ")));
+        }
+    }
+
+    /// A Steam game was seen: once Steam confirms it, close the Steam window (Steam stays in the notification area).
+    fn steam_hide(&self, app: u32) {
+        let wanted = || {
+            let c = self.cfg.lock().unwrap();
+            c.steam.hide_window && !c.general.simulation_mode
+        };
+        if !wanted() {
+            return;
+        }
+        for _ in 0..12 {
+            std::thread::sleep(Duration::from_secs(5));
+            if !wanted() || !self.running_games.lock().unwrap().contains_key(&format!("steam:{app}")) {
+                return;
+            }
+            if steam::running_app() == Some(app) && steam::close_window(true) {
+                logger::info("steam", "Fenêtre de Steam fermée, Steam reste en arrière-plan");
+                return;
+            }
+        }
+    }
+
+    /// After a Steam game: close Steam if the user asked for it and nothing needs it.
+    fn steam_after_game(&self) {
+        let Some(root) = games::steam_root() else { return };
+        let delay = self.cfg.lock().unwrap().steam.quit_delay_s.clamp(30, 900);
+        for _ in 0..120 {
+            let look = |downloading: bool| {
+                let c = self.cfg.lock().unwrap();
+                steam::Situation {
+                    asked: c.steam.quit_after && !c.general.simulation_mode,
+                    opened_by_us: steam::pid().is_some_and(|p| p == self.steam_pid.load(Ordering::Relaxed)),
+                    game_running: steam::running_app().unwrap_or(0) != 0
+                        || self.running_games.lock().unwrap().keys().any(|k| k.starts_with("steam:"))
+                        || self.launching.lock().unwrap().keys().any(|k| k.starts_with("steam:")),
+                    window_open: false,
+                    downloading,
+                }
+            };
+            if steam::may_quit(look(false)) == steam::Quit::No {
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(delay));
+            let now = steam::Situation { window_open: steam::close_window(false), ..look(steam::downloading(&root)) };
+            match steam::may_quit(now) {
+                steam::Quit::No => return,
+                steam::Quit::Later => logger::info("steam", "Téléchargement en cours : Steam reste ouvert pour l'instant"),
+                steam::Quit::Yes => {
+                    self.steam_pid.store(0, Ordering::Relaxed);
+                    match steam::shutdown(&root) {
+                        Ok(_) => logger::info("steam", "Partie finie : fermeture de Steam demandée (steam.exe -shutdown)"),
+                        Err(e) => logger::warn("steam", format!("Fermeture de Steam : {e}")),
+                    }
+                    return;
+                }
+            }
         }
     }
 
@@ -452,6 +519,13 @@ fn monitor_loop(st: Arc<AppState>) {
                 st.running_games.lock().unwrap().insert(id.clone(), sid);
                 logger::info("games", format!("Jeu détecté : {}", g.name));
                 st.launching.lock().unwrap().remove(id);
+                if let Some(app) = id.strip_prefix("steam:").and_then(|a| a.parse().ok()) {
+                    let s2 = st.clone();
+                    if st.steam_ours.swap(false, Ordering::Relaxed) {
+                        st.steam_pid.store(steam::pid().unwrap_or(0), Ordering::Relaxed);
+                    }
+                    std::thread::spawn(move || s2.steam_hide(app));
+                }
                 {
                     let s2 = st.clone();
                     let game = g.clone();
@@ -481,6 +555,9 @@ fn monitor_loop(st: Arc<AppState>) {
                             let _ = s2.with_db(|c| Ok(stats::check_session_amd(c, sid, sig.as_deref())));
                         }
                         s2.game_amd_stop(&gid);
+                        if gid.starts_with("steam:") {
+                            s2.steam_after_game();
+                        }
                         // a crash report written by Windows for this game within the session = crash
                         std::thread::sleep(Duration::from_secs(4));
                         let g = s2.games.lock().unwrap().iter().find(|g| g.id == gid).cloned().unwrap_or_default();
@@ -1103,6 +1180,9 @@ async fn game_launch(st: Shared<'_>, id: String) -> Result<String, String> {
         }
         // before the game starts, so that it finds them in place; put back if it never starts
         st.game_amd_start(&g);
+        if g.id.starts_with("steam:") && !process_list().iter().any(|(n, _)| n == "steam.exe") {
+            st.steam_ours.store(true, Ordering::Relaxed);
+        }
         if let Err(e) = games::launch(&g) {
             st.game_amd_stop(&g.id);
             return Err(e);
@@ -1116,6 +1196,12 @@ async fn game_launch(st: Shared<'_>, id: String) -> Result<String, String> {
         Ok(if g.direct_launch { "Programme du jeu démarré".to_string() } else { format!("Demande envoyée à {}", g.platform) })
     })
     .await
+}
+
+/// State of the Discord connection, for the settings page.
+#[tauri::command]
+fn discord_status(st: Shared<'_>) -> String {
+    st.discord.lock().unwrap().clone()
 }
 
 #[derive(Serialize)]
@@ -1923,6 +2009,9 @@ pub fn run() {
         gfx: Mutex::new(gfx::Engine::new(Box::new(adlx::AmdDriver), util::app_data_dir().join("amd_restore.json"))),
         gfx_last: Mutex::new(HashMap::new()),
         launching: Mutex::new(HashMap::new()),
+        discord: Mutex::new("off".into()),
+        steam_ours: AtomicBool::new(false),
+        steam_pid: AtomicU32::new(0),
     });
     // AMD settings left changed by a previous run (closed while a game was running)
     state.gfx_restore_all("laissés par le dernier arrêt");
@@ -1950,6 +2039,23 @@ pub fn run() {
             });
             let s2 = state.clone();
             std::thread::spawn(move || monitor_loop(s2));
+            let s2 = state.clone();
+            std::thread::spawn(move || {
+                let wanted = || {
+                    let c = s2.cfg.lock().unwrap();
+                    let on = c.discord.enabled && !c.general.simulation_mode;
+                    let app_id = if on { c.discord.app_id.trim().to_string() } else { String::new() };
+                    drop(c);
+                    let playing = !s2.running_games.lock().unwrap().is_empty();
+                    Some(discord::Wanted { app_id, text: (!playing).then(|| "Sur le launcher".to_string()) })
+                };
+                discord::run(wanted, |s| {
+                    let mut now = s2.discord.lock().unwrap();
+                    if *now != s {
+                        *now = s.into();
+                    }
+                });
+            });
             overlay::start(state.clone());
             {
                 let app = app.handle().clone();
@@ -1974,7 +2080,7 @@ pub fn run() {
             rgb_status, rgb_effect, rgb_stop, rgb_mode, rgb_device_color, rgb_apply_profile, rgb_start_openrgb,
             rgbsoft_status, rgbsoft_stop, rgbsoft_restart, lhm_background_status, lhm_background_set, rgb_restore_original,
             cooling_status, cooling_switch, cooling_apply_profile, cooling_restore_safe,
-            games_list, games_extra, game_launch, game_profile, game_update, game_add_manual, game_remove_manual,
+            games_list, games_extra, game_launch, discord_status, game_profile, game_update, game_add_manual, game_remove_manual,
             amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, games_overview, diag_report, diag_open_issue, diag_issue_text, dev_mode, dev_reports, theme_export, theme_import, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
             wp_status, wp_control, wp_open, wp_profile,
             win_info, win_set, win_action,

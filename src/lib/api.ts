@@ -57,6 +57,8 @@ export interface AppConfig {
   automation: { enabled: boolean; rules: Rule[] };
   remote_play: { exe_path: string; ps5_ip: string; active_profile: string };
   notifications: { temp_alerts: boolean; automation_toasts: boolean };
+  discord: { enabled: boolean; app_id: string };
+  steam: { hide_window: boolean; quit_after: boolean; quit_delay_s: number };
   dashboard_shortcuts: { label: string; target: string }[];
   overlay: OverlayCfg;
   input_overlay: InputOverlayCfg;

@@ -4,9 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MY CONTROL CENTER</title>
+    <link rel="stylesheet" href="/boot.css" />
+    <script src="/boot.js"></script>
   </head>
   <body>
     <div id="root"></div>
+    <div id="splash" role="status" aria-label="Chargement de MY CONTROL CENTER">
+      <div class="bg"></div>
+      <div class="stage">
+        <div class="dial">
+          <div class="ring"></div>
+          <div class="logo">
+            <svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0" /></svg>
+            <svg class="needle" viewBox="0 0 24 24"><path d="m12 14 4-4" /></svg>
+          </div>
+        </div>
+        <div class="name">MY CONTROL <b>CENTER</b></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

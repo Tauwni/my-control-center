@@ -22,6 +22,7 @@ import Settings from "./pages/Settings";
 import StorageAnalyzer from "./pages/StorageAnalyzer";
 import Developer from "./pages/Developer";
 import { call } from "./lib/api";
+import { splashReady } from "./lib/splash";
 import { scroller } from "./lib/memory";
 import { FirstRun } from "./components/Setup";
 import { UpdateBanner } from "./components/Updates";
@@ -100,6 +101,7 @@ export default function App() {
     return () => window.removeEventListener("mcc:storage", h);
   }, []);
   const { snap, rpRunning } = useLive();
+  useEffect(() => { if (snap || !isTauri) splashReady("sensors"); }, [snap !== null]);
   const { toasts, dismiss } = useToast();
   const vendor = useGpuVendor();
   // The GPU page follows the graphics card: AMD Center, NVIDIA Center, or nothing (Intel / other).
@@ -138,7 +140,7 @@ export default function App() {
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-black/20 backdrop-blur-xl">
         <div className="flex items-center gap-3 px-5 pb-4 pt-5">
-          <div className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-primary to-secondary shadow-[var(--glow)]">
+          <div id="app-logo" className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-primary to-secondary shadow-[var(--glow)]">
             <Gauge size={20} className="text-white" />
           </div>
           <div className="leading-tight">

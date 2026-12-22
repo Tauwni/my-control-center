@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { rememberLook } from "./splash";
 import { call, isTauri, type AppConfig, type MiniPoint, type Snapshot, type StaticInfo } from "./api";
 
 // ---------------------------------------------------------------- toasts
@@ -40,6 +41,7 @@ export function applyAppearance(c: AppConfig["appearance"]) {
     panel: `color-mix(in srgb, ${c.background} 70%, rgba(255,255,255,${(1 - alpha) * 0.15 + 0.06}))`,
     panel2: `color-mix(in srgb, ${c.background} 60%, rgba(255,255,255,0.12))`,
   };
+  rememberLook({ primary: c.primary, secondary: c.secondary, bg: t.bg, animations: c.animations });
   root.style.setProperty("--bg", t.bg);
   root.style.setProperty("--panel", t.panel);
   root.style.setProperty("--panel2", t.panel2);

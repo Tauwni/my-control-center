@@ -272,7 +272,21 @@ fn simulated(st: &AppState, what: &str) -> Option<String> {
 // ============================================================ monitoring loop
 
 fn monitor_loop(st: Arc<AppState>) {
-    let si = sensors::load_static_info();
+    // Description of the PC: last known one right away, checked again in the background
+    let (tx, fresh) = std::sync::mpsc::channel();
+    let si = match sensors::cached_static_info() {
+        Some(si) => {
+            std::thread::spawn(move || {
+                let _ = tx.send(sensors::load_static_info());
+            });
+            si
+        }
+        None => {
+            let si = sensors::load_static_info();
+            sensors::save_static_info(&si);
+            si
+        }
+    };
     *st.static_info.lock().unwrap() = si.clone();
     let mut collector = sensors::Collector::new(si);
     let mut last_sample = Instant::now() - Duration::from_secs(3600);
@@ -283,6 +297,13 @@ fn monitor_loop(st: Arc<AppState>) {
     let mut last_lhm_check = Instant::now() - Duration::from_secs(25);
     loop {
         let t0 = Instant::now();
+        if let Ok(si) = fresh.try_recv() {
+            if !si.gpu_name.is_empty() {
+                sensors::save_static_info(&si);
+                *st.static_info.lock().unwrap() = si.clone();
+                collector.set_static_info(si);
+            }
+        }
         let cfg = st.cfg.lock().unwrap().clone();
         let snap = collector.collect(&cfg.hardware.lhm_url, &cfg.hardware.latency_host);
 

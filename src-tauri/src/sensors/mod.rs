@@ -105,7 +105,8 @@ pub struct Snapshot {
     pub gpu_per_pid: HashMap<u32, f64>,
 }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct StaticInfo {
     pub gpu_name: String,
     /// "amd", "nvidia", "intel" or "other": decides which GPU pages and driver APIs are used.
@@ -129,6 +130,22 @@ pub fn gpu_vendor(name: &str) -> &'static str {
         "intel"
     } else {
         "other"
+    }
+}
+
+fn static_info_path() -> std::path::PathBuf {
+    crate::util::app_data_dir().join("pc.json")
+}
+
+/// PC description of the previous run: asking Windows takes about 3 s, the hardware almost never changes.
+pub fn cached_static_info() -> Option<StaticInfo> {
+    let si: StaticInfo = serde_json::from_str(&std::fs::read_to_string(static_info_path()).ok()?).ok()?;
+    (!si.gpu_name.is_empty()).then_some(si)
+}
+
+pub fn save_static_info(si: &StaticInfo) {
+    if !si.gpu_name.is_empty() {
+        let _ = std::fs::write(static_info_path(), serde_json::to_string(si).unwrap_or_default());
     }
 }
 
@@ -222,6 +239,10 @@ impl Collector {
             lhm_last_error: String::new(),
             static_info,
         }
+    }
+
+    pub fn set_static_info(&mut self, si: StaticInfo) {
+        self.static_info = si;
     }
 
     pub fn collect(&mut self, lhm_url: &str, latency_host: &str) -> Snapshot {

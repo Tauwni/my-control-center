@@ -1,4 +1,5 @@
 // Home: last game in one click, then the state of the PC. The library stays on its own page.
+import { useEffect } from "react";
 import { Gamepad2, Info, LibraryBig, Play, Star } from "lucide-react";
 import Dashboard from "./Dashboard";
 import { GameArt } from "../components/GameArt";
@@ -7,6 +8,7 @@ import type { PageId } from "../App";
 import { call, imgSrc, type Game, type GameDetail, type GameExtra } from "../lib/api";
 import { duration, num } from "../lib/format";
 import { playedGames, when } from "../lib/home";
+import { splashReady } from "../lib/splash";
 import { useAction, useConfig, useLoad } from "../lib/store";
 
 export default function Home({ go, openGame }: { go: (p: PageId) => void; openGame: (id: string) => void }) {
@@ -17,6 +19,8 @@ export default function Home({ go, openGame }: { go: (p: PageId) => void; openGa
   const played = playedGames(games ?? [], extra);
   const last = played[0];
   const [detail] = useLoad(() => (last ? call<GameDetail>("game_detail", { id: last.game.id }) : Promise.resolve(null)), [last?.game.id]);
+  const ready = !!games && !!extra;
+  useEffect(() => { if (ready) splashReady("games"); }, [ready]);
   if (!games || !extra) return <p className="text-sm text-muted">Chargement de vos jeux…</p>;
 
   const running = new Set(extra.running);

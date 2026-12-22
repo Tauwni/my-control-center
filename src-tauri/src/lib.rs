@@ -81,6 +81,8 @@ pub struct AppState {
     pub discord: Mutex<String>,
     /// Steam was not running when a game was started from here: we opened it
     pub steam_ours: AtomicBool,
+    /// main window minimized
+    pub asleep: AtomicBool,
     /// process id of the Steam we opened (0 = none): a Steam the user started again is theirs
     pub steam_pid: AtomicU32,
 }
@@ -436,6 +438,7 @@ fn monitor_loop(st: Arc<AppState>) {
     let mut last_purge = Instant::now() - Duration::from_secs(86400);
     let mut last_alert: HashMap<&'static str, Instant> = HashMap::new();
     let mut rp_running = false;
+    let mut last_shown = Instant::now() - Duration::from_secs(60);
     let mut meter = energy::Meter::default();
     let mut screens: HashMap<i64, u32> = HashMap::new();
     let mut last_lhm_check = Instant::now() - Duration::from_secs(25);
@@ -449,7 +452,7 @@ fn monitor_loop(st: Arc<AppState>) {
             }
         }
         let cfg = st.cfg.lock().unwrap().clone();
-        let snap = collector.collect(&cfg.hardware.lhm_url, &cfg.hardware.latency_host);
+        let mut snap = collector.collect(&cfg.hardware.lhm_url, &cfg.hardware.latency_host);
 
         // ring buffer for dashboard charts (10 min at 1 s)
         {
@@ -465,7 +468,7 @@ fn monitor_loop(st: Arc<AppState>) {
                 tx: snap.net_tx_bps,
                 watts: snap.cpu.power.zip(snap.gpu.power).map(|(a, b)| a + b),
             });
-            while r.len() > 600 {
+            while r.front().is_some_and(|p| p.ts < snap.ts - 600_000) || r.len() > 2400 {
                 r.pop_front();
             }
         }
@@ -503,7 +506,16 @@ fn monitor_loop(st: Arc<AppState>) {
             }
         }
 
-        st.emit("snapshot", &snap);
+        let awake = !st.asleep.load(Ordering::Relaxed);
+        let playing = !st.running_games.lock().unwrap().is_empty();
+        // the window is hidden: nothing to draw; during a game: what is behind it can wait
+        if awake && (!playing || last_shown.elapsed().as_secs() >= 5) {
+            last_shown = Instant::now();
+            // the raw sensors (most of the message) are only for the Hardware page, which asks for them
+            let sensors = std::mem::take(&mut snap.sensors);
+            st.emit("snapshot", &snap);
+            snap.sensors = sensors;
+        }
         *st.snap.lock().unwrap() = snap;
 
         // games & Remote Play detection every 3 s
@@ -649,12 +661,34 @@ fn monitor_loop(st: Arc<AppState>) {
             }
         }
 
-        let poll = Duration::from_millis(cfg.hardware.poll_ms.clamp(250, 10_000));
-        let el = t0.elapsed();
-        if el < poll {
-            std::thread::sleep(poll - el);
+        let mut poll = Duration::from_millis(cfg.hardware.poll_ms.clamp(250, 10_000));
+        let overlay = cfg.overlay.enabled && !overlay::hidden_by_hotkey().0 && (!cfg.overlay.only_in_game || playing || rp_running);
+        // nobody looks at the values: enough for the alerts, the FPS and the statistics
+        if !overlay && (!awake || playing) {
+            poll = poll.max(Duration::from_secs(3));
+        }
+        // short naps, to come back at once when the window is shown again
+        while t0.elapsed() < poll {
+            std::thread::sleep((poll - t0.elapsed().min(poll)).min(Duration::from_millis(250)));
+            if watch_window(&st) && awake == st.asleep.load(Ordering::Relaxed) {
+                break;
+            }
         }
     }
+}
+
+/// Follows the main window: when it is minimized, WebView2 stops drawing (official IsVisible switch) and the
+/// interface stops asking for data. Returns true when the state changed.
+fn watch_window(st: &AppState) -> bool {
+    let Some(w) = st.app.lock().unwrap().as_ref().and_then(|a| a.get_webview_window("main")) else { return false };
+    let asleep = w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(true);
+    if st.asleep.swap(asleep, Ordering::Relaxed) == asleep {
+        return false;
+    }
+    let view: &tauri::Webview = w.as_ref();
+    let _ = if asleep { view.hide() } else { view.show() };
+    st.emit("asleep", &asleep);
+    true
 }
 
 /// How long a game started from the app may take before its settings are put back (launcher updating it…).
@@ -2011,6 +2045,7 @@ pub fn run() {
         launching: Mutex::new(HashMap::new()),
         discord: Mutex::new("off".into()),
         steam_ours: AtomicBool::new(false),
+        asleep: AtomicBool::new(false),
         steam_pid: AtomicU32::new(0),
     });
     // AMD settings left changed by a previous run (closed while a game was running)

@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
 import { Cpu, HardDrive, HeartPulse, MemoryStick, MonitorCog, Network, Play, Search } from "lucide-react";
-import { Bar, Button, Card, KV, PageHeader, Spark, Stat, Toggle } from "../components/ui";
+import { Bar, Button, Card, KV, PageHeader, Stat, Toggle } from "../components/ui";
+import { Spark } from "../components/Spark";
 import { HealthPanel } from "../components/HealthPanel";
-import { call, openStorage, type StaticInfo } from "../lib/api";
+import { call, openStorage, type Snapshot, type StaticInfo } from "../lib/api";
 import { bytes, num, rate, tempColor } from "../lib/format";
-import { useAction, useConfig, useLive, useLoad } from "../lib/store";
+import { useAction, useConfig, useLoad } from "../lib/store";
 
 export default function Hardware() {
-  const { snap, recent } = useLive();
+  // everything, raw sensors included: only this page needs them
+  const [snap] = useLoad(() => call<Snapshot>("get_snapshot").then((s) => (s.ts ? s : null)), [], 2000);
   const { cfg } = useConfig();
   const { run, busy } = useAction();
   const [si] = useLoad(() => call<StaticInfo>("get_static_info"), []);
@@ -28,7 +30,6 @@ export default function Hardware() {
 
   if (!snap) return <PageHeader title="Matériel" subtitle="Lecture des capteurs…" icon={<Cpu />} />;
   const storageSensors = snap.sensors.filter((s) => s.hw_kind === "storage" && (s.group === "Temperatures" || s.group === "Levels"));
-  const data = recent as unknown as Record<string, unknown>[];
 
   return (
     <>
@@ -74,7 +75,7 @@ export default function Hardware() {
               </div>
             ))}
           </div>
-          <div className="mt-4"><Spark data={data} k="cpu" max={100} height={60} /></div>
+          <div className="mt-4"><Spark k="cpu" max={100} height={60} /></div>
         </Card>
 
         <Card className="col-span-12 xl:col-span-5" title={`Carte graphique — ${snap.gpu.name}`} icon={<MonitorCog size={16} />}>
@@ -92,7 +93,7 @@ export default function Hardware() {
               ["État", snap.gpu_counters_ok ? "Actif" : "Compteurs indisponibles"],
             ]}
           />
-          <div className="mt-4"><Spark data={data} k="gpu" color="var(--secondary)" max={100} height={60} /></div>
+          <div className="mt-4"><Spark k="gpu" color="var(--secondary)" max={100} height={60} /></div>
         </Card>
 
         <Card className="col-span-12 md:col-span-6 xl:col-span-4" title="Mémoire vive" icon={<MemoryStick size={16} />}>

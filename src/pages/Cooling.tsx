@@ -4,7 +4,8 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Button, Card, Empty, Notice, PageHeader, StatusBadge } from "../components/ui";
 import { call, type CoolingStatus, type FcCurve } from "../lib/api";
 import { num } from "../lib/format";
-import { useAction, useConfig, useLive, useLoad } from "../lib/store";
+import { useAction, useConfig, useLoad } from "../lib/store";
+import { useSnap } from "../lib/live";
 
 const PRESETS = ["Silencieux", "Équilibré", "Performance", "Gaming"];
 
@@ -26,7 +27,7 @@ function CurveChart({ curve }: { curve: FcCurve }) {
 }
 
 export default function Cooling() {
-  const { snap } = useLive();
+  const snap = useSnap((s) => ({ lhm_ok: s.lhm_ok, fans: s.fans, temps: s.temps }));
   const { cfg, update } = useConfig();
   const { run, busy } = useAction();
   const [st, loading, err, reload] = useLoad(() => call<CoolingStatus>("cooling_status"), []);

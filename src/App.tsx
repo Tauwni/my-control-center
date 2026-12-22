@@ -1,27 +1,14 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, House, Image, Minus, Monitor, Palette, PlugZap, Settings as SettingsIcon, Square, X, Zap,
   Code2,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useConfig, useGpuVendor, useLive, useToast } from "./lib/store";
-import NvidiaCenter from "./pages/NvidiaCenter";
+import { useConfig, useGpuVendor, useToast } from "./lib/store";
+import { useRpRunning, useSnap } from "./lib/live";
 import { isTauri } from "./lib/api";
 import Home from "./pages/Home";
-import Hardware from "./pages/Hardware";
-import Cooling from "./pages/Cooling";
-import RgbStudio from "./pages/RgbStudio";
 import GamingHub from "./pages/GamingHub";
-import AmdCenter from "./pages/AmdCenter";
-import WallpaperStudio from "./pages/WallpaperStudio";
-import WindowsManager from "./pages/WindowsManager";
-import PlayStation from "./pages/PlayStation";
-import Automation from "./pages/Automation";
-import Power from "./pages/Power";
-import Statistics from "./pages/Statistics";
-import Settings from "./pages/Settings";
-import StorageAnalyzer from "./pages/StorageAnalyzer";
-import Developer from "./pages/Developer";
 import { call } from "./lib/api";
 import { morphCover } from "./lib/motion";
 import { LaunchSequence } from "./components/LaunchSequence";
@@ -29,6 +16,22 @@ import { splashReady } from "./lib/splash";
 import { scroller } from "./lib/memory";
 import { FirstRun } from "./components/Setup";
 import { UpdateBanner } from "./components/Updates";
+
+// read from the disk when first opened: the start only needs the games
+const NvidiaCenter = lazy(() => import("./pages/NvidiaCenter"));
+const Hardware = lazy(() => import("./pages/Hardware"));
+const Cooling = lazy(() => import("./pages/Cooling"));
+const RgbStudio = lazy(() => import("./pages/RgbStudio"));
+const AmdCenter = lazy(() => import("./pages/AmdCenter"));
+const WallpaperStudio = lazy(() => import("./pages/WallpaperStudio"));
+const WindowsManager = lazy(() => import("./pages/WindowsManager"));
+const PlayStation = lazy(() => import("./pages/PlayStation"));
+const Automation = lazy(() => import("./pages/Automation"));
+const Power = lazy(() => import("./pages/Power"));
+const Statistics = lazy(() => import("./pages/Statistics"));
+const Settings = lazy(() => import("./pages/Settings"));
+const StorageAnalyzer = lazy(() => import("./pages/StorageAnalyzer"));
+const Developer = lazy(() => import("./pages/Developer"));
 
 export type PageId = "home" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "power" | "settings" | "developer";
 
@@ -104,8 +107,10 @@ export default function App() {
     window.addEventListener("mcc:storage", h);
     return () => window.removeEventListener("mcc:storage", h);
   }, []);
-  const { snap, rpRunning } = useLive();
-  useEffect(() => { if (snap || !isTauri) splashReady("sensors"); }, [snap !== null]);
+  const rpRunning = useRpRunning();
+  const lhm = useSnap((s) => s.lhm_ok);
+  const snap = lhm !== null;
+  useEffect(() => { if (snap || !isTauri) splashReady("sensors"); }, [snap]);
   const { toasts, dismiss } = useToast();
   const vendor = useGpuVendor();
   // The GPU page follows the graphics card: AMD Center, NVIDIA Center, or nothing (Intel / other).
@@ -168,7 +173,7 @@ export default function App() {
               {page === n.id && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-primary" />}
               <span className={page === n.id ? "text-primary" : ""}>{n.icon}</span>
               {n.label}
-              {n.id === "playstation" && rpRunning && <span className="pulse-dot ml-auto h-2 w-2 rounded-full bg-sky-400" />}
+              {n.id === "playstation" && rpRunning && <span className="ml-auto h-2 w-2 rounded-full bg-sky-400" />}
             </button>
           ))}
           </div>
@@ -179,12 +184,12 @@ export default function App() {
             <div className="flex items-center gap-2 rounded-lg bg-secondary/15 px-2 py-1.5 text-violet-300"><FlaskConical size={13} /> Mode simulation</div>
           )}
           <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${snap ? "bg-ok pulse-dot" : "bg-white/20"}`} />
+            <span className={`h-2 w-2 rounded-full ${snap ? "bg-ok" : "bg-white/20"}`} />
             {snap ? "Surveillance active" : isTauri ? "Démarrage…" : "Aperçu hors application"}
           </div>
           <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${snap?.lhm_ok ? "bg-ok" : "bg-warn"}`} />
-            {snap?.lhm_ok ? "LibreHardwareMonitor" : "Capteurs limités"}
+            <span className={`h-2 w-2 rounded-full ${lhm ? "bg-ok" : "bg-warn"}`} />
+            {lhm ? "LibreHardwareMonitor" : "Capteurs limités"}
           </div>
         </div>
       </aside>
@@ -192,7 +197,7 @@ export default function App() {
       {isTauri && <FirstRun />}
       <LaunchSequence />
       <main id="page-scroll" className="relative flex-1 overflow-y-auto">
-        <div key={page + (storageRoot ?? "")} className="mx-auto max-w-[1500px] px-8 py-7 fade-in">{cfg || !isTauri ? (storageRoot ? <StorageAnalyzer root={storageRoot} onBack={() => setStorageRoot(null)} /> : pages[page]) : null}</div>
+        <Suspense fallback={null}><div key={page + (storageRoot ?? "")} className="mx-auto max-w-[1500px] px-8 py-7 fade-in">{cfg || !isTauri ? (storageRoot ? <StorageAnalyzer root={storageRoot} onBack={() => setStorageRoot(null)} /> : pages[page]) : null}</div></Suspense>
       </main>
 
       <div className="pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[380px] flex-col gap-2">

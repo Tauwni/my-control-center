@@ -6,7 +6,8 @@ import { ArrowLeft, ChevronRight, Copy, File, Folder, FolderSearch, HardDrive, L
 import { Button, Card, Confirm, Empty, Notice, Tabs } from "../components/ui";
 import { call, type CleanTarget, type StorageEntry, type StorageProgress, type StorageSummary } from "../lib/api";
 import { bytes, dateTime, duration } from "../lib/format";
-import { useAction, useLive, useLoad } from "../lib/store";
+import { useAction, useLoad } from "../lib/store";
+import { useSnap } from "../lib/live";
 
 type Tab = "dirs" | "files" | "dups" | "clean" | "types";
 
@@ -36,7 +37,7 @@ function Line({ e, max, checked, onCheck, onOpen }: { e: StorageEntry; max: numb
 }
 
 export default function StorageAnalyzer({ root, onBack }: { root: string; onBack: () => void }) {
-  const { snap } = useLive();
+  const disks = useSnap((s) => s.disks);
   const { run, busy } = useAction();
   const [prog, setProg] = useState<StorageProgress | null>(null);
   const [sum, setSum] = useState<StorageSummary | null>(null);
@@ -45,7 +46,7 @@ export default function StorageAnalyzer({ root, onBack }: { root: string; onBack
   const [kids, setKids] = useState<StorageEntry[] | null>(null);
   const [sel, setSel] = useState<Map<string, number>>(new Map());
   const [targets, , , reloadTargets] = useLoad(() => call<CleanTarget[]>("storage_clean_targets"), []);
-  const disk = snap?.disks.find((d) => d.mount.toLowerCase() === root.toLowerCase());
+  const disk = disks?.find((d) => d.mount.toLowerCase() === root.toLowerCase());
   const cwd = path[path.length - 1];
   const mine = sum && sum.root.toLowerCase() === root.toLowerCase() ? sum : null;
 

@@ -1,17 +1,19 @@
 // NVIDIA GPUs: live readings from the driver (NVML, read-only) + shortcuts to NVIDIA App.
 import { ExternalLink, Gauge as GaugeIcon, Info, Zap } from "lucide-react";
-import { Button, Card, Gauge, KV, Notice, PageHeader, Spark } from "../components/ui";
+import { Button, Card, Gauge, KV, Notice, PageHeader } from "../components/ui";
+import { Spark } from "../components/Spark";
 import { call } from "../lib/api";
 import { num, tempColor } from "../lib/format";
-import { useAction, useLive, useLoad } from "../lib/store";
+import { useAction, useLoad } from "../lib/store";
+import { useSnap } from "../lib/live";
 
 interface NvStatus { available: boolean; error: string; name: string; driver: string; nvidia_app: string }
 
 export default function NvidiaCenter() {
-  const { snap, recent } = useLive();
+  const g = useSnap((s) => s.gpu);
+  const lhm = useSnap((s) => s.lhm_ok);
   const { run } = useAction();
   const [st] = useLoad(() => call<NvStatus>("nv_status"), []);
-  const g = snap?.gpu;
   return (
     <>
       <PageHeader
@@ -31,9 +33,9 @@ export default function NvidiaCenter() {
           </div>
           <div className="mt-5 grid grid-cols-2 gap-6">
             <KV rows={[["Fréquence GPU", num(g?.core_clock, 0, "MHz")], ["Fréquence mémoire", num(g?.mem_clock, 0, "MHz")], ["Consommation", num(g?.power, 1, "W")]]} />
-            <KV rows={[["VRAM", g?.vram_total_mb ? `${num((g.vram_used_mb ?? 0) / 1024, 1)} / ${num(g.vram_total_mb / 1024, 0)} Go` : "—"], ["Pilote", st?.driver || "—"], ["Source capteurs", snap?.lhm_ok ? "LHM + pilote NVIDIA" : g?.temp != null ? "Pilote NVIDIA (NVML)" : "Windows (charge, VRAM)"]]} />
+            <KV rows={[["VRAM", g?.vram_total_mb ? `${num((g.vram_used_mb ?? 0) / 1024, 1)} / ${num(g.vram_total_mb / 1024, 0)} Go` : "—"], ["Pilote", st?.driver || "—"], ["Source capteurs", lhm ? "LHM + pilote NVIDIA" : g?.temp != null ? "Pilote NVIDIA (NVML)" : "Windows (charge, VRAM)"]]} />
           </div>
-          <div className="mt-4"><Spark data={recent as unknown as Record<string, unknown>[]} k="gpu" color="var(--secondary)" max={100} height={60} /></div>
+          <div className="mt-4"><Spark k="gpu" color="var(--secondary)" max={100} height={60} /></div>
         </Card>
         <Card className="col-span-12 xl:col-span-4" title="Réglages graphiques NVIDIA" icon={<Info size={16} />}>
           <div className="space-y-3 text-sm text-muted">

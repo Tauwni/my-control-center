@@ -2,11 +2,13 @@
 import { useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CalendarDays, ChevronLeft, ChevronRight, Euro, Gamepad2, History, Plug, PlugZap, Plus, Thermometer, Trash2 } from "lucide-react";
-import { Button, Card, Empty, Field, Notice, PageHeader, Spark, Stat, Tabs } from "../components/ui";
-import { call, type MonthReport, type MonthStats, type PowerCfg, type PowerReport, type PowerSummary } from "../lib/api";
+import { Button, Card, Empty, Field, Notice, PageHeader, Stat, Tabs } from "../components/ui";
+import { Spark } from "../components/Spark";
+import { call, type MonthReport, type MonthStats, type PowerCfg, type PowerReport, type PowerSummary, type Snapshot } from "../lib/api";
 import { duration, num } from "../lib/format";
 import { liveWatts, priceOutdated, validRange } from "../lib/power";
-import { useConfig, useLive, useLoad } from "../lib/store";
+import { useConfig, useLoad } from "../lib/store";
+import { useSnap } from "../lib/live";
 
 /** Checked with the colour-blindness validator on the dark panels; the estimated part is also hatched. */
 const CPU = "#e5484d", GPU = "#7c6cf0", OTHER = "#2f9e8f";
@@ -75,9 +77,9 @@ export default function Power() {
 }
 
 function Live({ cfg }: { cfg: PowerCfg }) {
-  const { snap, recent } = useLive();
+  const snap = useSnap((s) => ({ cpu: { power: s.cpu.power }, gpu: { power: s.gpu.power } }));
   if (!snap) return null;
-  const w = liveWatts(snap, cfg);
+  const w = liveWatts(snap as Pick<Snapshot, "cpu" | "gpu">, cfg);
   return (
     <Card className="mb-[var(--gap)]" title="En ce moment" icon={<Plug size={16} />}>
       {!w ? (
@@ -96,7 +98,7 @@ function Live({ cfg }: { cfg: PowerCfg }) {
           </div>
           <div>
             <div className="mb-1 flex justify-between text-xs text-muted"><span>Processeur + carte graphique</span><span>10 dernières minutes</span></div>
-            <Spark data={recent as unknown as Record<string, unknown>[]} k="watts" color={GPU} height={80} label="Puissance mesurée" fmt={(v) => `${v.toFixed(0)} W`} />
+            <Spark k="watts" color={GPU} height={80} />
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { alertColors } from "./colors";
+import { isAsleep, onWake, pushSnapshot, setAsleep, setRecent, setRpRunning } from "./live";
 import { rememberLook } from "./splash";
 import { call, isTauri, type AppConfig, type MiniPoint, type Snapshot, type StaticInfo } from "./api";
 
@@ -21,12 +22,6 @@ interface ConfigCtx {
 }
 const ConfigContext = createContext<ConfigCtx>({ cfg: null, update: async () => {}, replace: () => {} });
 export const useConfig = () => useContext(ConfigContext);
-
-// ---------------------------------------------------------------- live data
-
-interface LiveCtx { snap: Snapshot | null; recent: MiniPoint[]; rpRunning: boolean }
-const LiveContext = createContext<LiveCtx>({ snap: null, recent: [], rpRunning: false });
-export const useLive = () => useContext(LiveContext);
 
 export function applyAppearance(c: AppConfig["appearance"]) {
   const root = document.documentElement;
@@ -53,7 +48,7 @@ export function applyAppearance(c: AppConfig["appearance"]) {
   root.style.setProperty("--warn", alerts.warn);
   root.style.setProperty("--gap", c.density === "compact" ? "0.6rem" : "1rem");
   root.style.fontSize = `${Math.round(16 * c.scale)}px`;
-  body.className = [`theme-${c.theme}`, c.animations ? "" : "no-anim", c.density === "compact" ? "dense" : ""].join(" ");
+  body.className = [`theme-${c.theme}`, c.animations ? "" : "no-anim", c.density === "compact" ? "dense" : "", isAsleep() ? "asleep" : ""].join(" ");
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {
@@ -93,6 +88,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isTauri) return;
     const t = setInterval(() => {
+      if (isAsleep()) return;
       call<AppConfig>("get_config").then((c) => {
         const cur = cfgRef.current;
         if (!cur) return;
@@ -114,24 +110,17 @@ export function AppProviders({ children }: { children: ReactNode }) {
     applyAppearance(c.appearance);
   }, []);
 
-  const [snap, setSnap] = useState<Snapshot | null>(null);
-  const [recent, setRecent] = useState<MiniPoint[]>([]);
-  const [rpRunning, setRpRunning] = useState(false);
   useEffect(() => {
     if (!isTauri) return;
-    call<MiniPoint[]>("get_recent").then(setRecent);
-    call<Snapshot>("get_snapshot").then((s) => s.ts && setSnap(s));
+    const fresh = () => {
+      call<MiniPoint[]>("get_recent").then(setRecent);
+      call<Snapshot>("get_snapshot").then((s) => { if (s.ts) pushSnapshot(s); });
+    };
+    fresh();
+    const off = onWake(fresh);
     const un: Promise<() => void>[] = [
-      listen<Snapshot>("snapshot", (e) => {
-        const s = e.payload;
-        setSnap(s);
-        setRecent((r) => {
-          const p: MiniPoint = { ts: s.ts, cpu: s.cpu.load, gpu: s.gpu.load, cpu_temp: s.cpu.temp, gpu_temp: s.gpu.temp, ram: s.ram.percent, rx: s.net_rx_bps, tx: s.net_tx_bps, watts: s.cpu.power != null && s.gpu.power != null ? s.cpu.power + s.gpu.power : null };
-          const next = r.length >= 600 ? r.slice(r.length - 599) : r.slice();
-          next.push(p);
-          return next;
-        });
-      }),
+      listen<Snapshot>("snapshot", (e) => pushSnapshot(e.payload)),
+      listen<boolean>("asleep", (e) => setAsleep(e.payload)),
       listen<string>("alert", (e) => push("warn", e.payload)),
       listen<string>("toast", (e) => push("info", e.payload)),
       listen<boolean>("remoteplay", (e) => setRpRunning(e.payload)),
@@ -145,13 +134,15 @@ export function AppProviders({ children }: { children: ReactNode }) {
         push("warn", `${e.payload.name} s'est fermé sur un crash. Mes jeux > ${e.payload.name} > « Analyser les crashs » pour voir quoi régler.`),
       ),
     ];
-    return () => { un.forEach((p) => p.then((f) => f())); };
+    return () => { off(); un.forEach((p) => p.then((f) => f())); };
   }, [push]);
 
+  const toast = useMemo(() => ({ push, toasts, dismiss }), [push, toasts, dismiss]);
+  const config = useMemo(() => ({ cfg, update, replace }), [cfg, update, replace]);
   return (
-    <ToastContext.Provider value={{ push, toasts, dismiss }}>
-      <ConfigContext.Provider value={{ cfg, update, replace }}>
-        <LiveContext.Provider value={{ snap, recent, rpRunning }}>{children}</LiveContext.Provider>
+    <ToastContext.Provider value={toast}>
+      <ConfigContext.Provider value={config}>
+        {children}
       </ConfigContext.Provider>
     </ToastContext.Provider>
   );
@@ -174,8 +165,10 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], intervalM
   useEffect(() => {
     reload();
     if (intervalMs > 0) {
-      const t = setInterval(() => fnRef.current().then(setData).catch(() => {}), intervalMs);
-      return () => clearInterval(t);
+      const again = () => { if (!isAsleep()) fnRef.current().then(setData).catch(() => {}); };
+      const t = setInterval(again, intervalMs);
+      const off = onWake(again);
+      return () => { clearInterval(t); off(); };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

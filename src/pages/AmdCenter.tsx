@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { ExternalLink, Gauge as GaugeIcon, Plus, Save, SlidersHorizontal, Timer, Trash2, Zap } from "lucide-react";
 import { AmdLive } from "../components/AmdSettings";
-import { Button, Card, Field, Gauge, KV, Notice, PageHeader, Spark, StatusBadge } from "../components/ui";
+import { Button, Card, Field, Gauge, KV, Notice, PageHeader, StatusBadge } from "../components/ui";
+import { Spark } from "../components/Spark";
 import { call, type AmdProfile, type AmdStatus, type FrameStats, type WinInfo } from "../lib/api";
 import { num, tempColor } from "../lib/format";
-import { useAction, useConfig, useLive, useLoad } from "../lib/store";
+import { useAction, useConfig, useLoad } from "../lib/store";
+import { useSnap } from "../lib/live";
 
 export default function AmdCenter() {
-  const { snap, recent } = useLive();
+  const g = useSnap((s) => s.gpu);
+  const lhm = useSnap((s) => s.lhm_ok);
   const { cfg, update } = useConfig();
   const { run, busy } = useAction();
   const [st] = useLoad(() => call<AmdStatus>("amd_status"), []);
@@ -17,7 +20,6 @@ export default function AmdCenter() {
   const [fps, setFps] = useState<FrameStats | null>(null);
 
   if (!cfg) return null;
-  const g = snap?.gpu;
   const plans = win?.power_plans ?? [];
   const planName = (guid: string) => plans.find((p) => p.guid === guid)?.name ?? (guid ? "mode absent de ce PC" : "inchangé");
 
@@ -48,9 +50,9 @@ export default function AmdCenter() {
           </div>
           <div className="mt-5 grid grid-cols-2 gap-6">
             <KV rows={[["Fréquence GPU", num(g?.core_clock, 0, "MHz")], ["Fréquence mémoire", num(g?.mem_clock, 0, "MHz")], ["Consommation", num(g?.power, 1, "W")]]} />
-            <KV rows={[["Ventilateur", num(g?.fan_rpm, 0, "RPM")], ["Ventilateur %", num(g?.fan_percent, 0, "%")], ["Source capteurs", snap?.lhm_ok ? "LHM + pilote AMD" : g?.temp != null ? "Pilote AMD (ADLX)" : "Windows (charge, VRAM)"]]} />
+            <KV rows={[["Ventilateur", num(g?.fan_rpm, 0, "RPM")], ["Ventilateur %", num(g?.fan_percent, 0, "%")], ["Source capteurs", lhm ? "LHM + pilote AMD" : g?.temp != null ? "Pilote AMD (ADLX)" : "Windows (charge, VRAM)"]]} />
           </div>
-          <div className="mt-4"><Spark data={recent as unknown as Record<string, unknown>[]} k="gpu" color="var(--secondary)" max={100} height={60} /></div>
+          <div className="mt-4"><Spark k="gpu" color="var(--secondary)" max={100} height={60} /></div>
         </Card>
 
         <Card className="col-span-12 xl:col-span-4" title="Pilote et logiciel" icon={<Zap size={16} />}>
@@ -136,7 +138,7 @@ export default function AmdCenter() {
               )}
             </div>
           )}
-          {snap && !snap.lhm_ok && <div className="mt-3"><StatusBadge status="partial">LibreHardwareMonitor requis</StatusBadge></div>}
+          {lhm === false && <div className="mt-3"><StatusBadge status="partial">LibreHardwareMonitor requis</StatusBadge></div>}
         </Card>
       </div>
     </>

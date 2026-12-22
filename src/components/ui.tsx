@@ -1,7 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, CircleDashed, FlaskConical, Info, Loader2, TriangleAlert, XCircle } from "lucide-react";
-import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { NA } from "../lib/format";
 
 export function Card({ title, icon, actions, children, className = "", pad = true }: { title?: ReactNode; icon?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
@@ -143,28 +142,20 @@ export function Notice({ kind = "info", children, title }: { kind?: "info" | "wa
 export function Gauge({ value, max = 100, label, unit = "%", color = "var(--primary)", size = 120, sub }: { value: number | null | undefined; max?: number; label: string; unit?: string; color?: string; size?: number; sub?: ReactNode }) {
   const r = 42;
   const c = 2 * Math.PI * r;
-  const v = value === null || value === undefined ? null : Math.max(0, Math.min(max, value));
+  const v = value === null || value === undefined ? null : Math.round(Math.max(0, Math.min(max, value)));
   const frac = v === null ? 0 : v / max;
-  // The glow uses a filter with a fixed region covering the whole dial: the default region
-  // follows the arc's bounding box and visibly cut the glow ("square" edges).
-  const fid = `glow${useId().replace(/:/g, "")}`;
+  // small variations jump: an animation every second would redraw the dial without end
+  const before = useRef(frac);
+  const jump = Math.abs(frac - before.current) < 0.08;
+  useEffect(() => { before.current = frac; }, [frac]);
   return (
     <div className="flex flex-col items-center gap-1">
       <div className="relative" style={{ width: size, height: size }}>
         <svg width={size} height={size} viewBox="0 0 100 100" className="-rotate-90" overflow="visible">
-          <defs>
-            <filter id={fid} filterUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120">
-              <feGaussianBlur in="SourceGraphic" stdDeviation="2.6" result="b" />
-              <feMerge>
-                <feMergeNode in="b" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
           <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="8" />
-          {frac > 0 && (
-            <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${c * frac} ${c}`} filter={`url(#${fid})`} style={{ transition: "stroke-dasharray .35s ease" }} />
-          )}
+          {frac > 0 && [[13, 0.1], [10.5, 0.16], [8, 1]].map(([w, o]) => (
+            <circle key={w} cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth={w} opacity={o} strokeLinecap="round" strokeDasharray={`${c * frac} ${c}`} style={jump ? undefined : { transition: "stroke-dasharray .35s ease" }} />
+          ))}
         </svg>
         <div className="absolute inset-0 grid place-items-center">
           <span className="font-display text-xl font-semibold tabular-nums">{v === null ? NA : `${Math.round(v)}`}<span className="text-xs text-muted">{v === null ? "" : unit}</span></span>
@@ -192,54 +183,7 @@ export function Bar({ value, max = 100, color = "var(--primary)" }: { value: num
   const f = value === null || value === undefined ? 0 : Math.max(0, Math.min(1, value / max));
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/7">
-      <div className="h-full w-full origin-left rounded-full transition-transform duration-300" style={{ transform: `scaleX(${f})`, background: color }} />
-    </div>
-  );
-}
-
-/** Default label + formatting for the live series (MiniPoint keys). */
-const SERIES: Record<string, { label: string; fmt: (v: number) => string }> = {
-  cpu: { label: "CPU", fmt: (v) => `${v.toFixed(0)} %` },
-  gpu: { label: "GPU", fmt: (v) => `${v.toFixed(0)} %` },
-  ram: { label: "RAM", fmt: (v) => `${v.toFixed(0)} %` },
-  cpu_temp: { label: "Température CPU", fmt: (v) => `${v.toFixed(0)} °C` },
-  gpu_temp: { label: "Température GPU", fmt: (v) => `${v.toFixed(0)} °C` },
-  rx: { label: "Réception", fmt: (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} Mo/s` : `${(v / 1e3).toFixed(0)} Ko/s`) },
-  tx: { label: "Envoi", fmt: (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} Mo/s` : `${(v / 1e3).toFixed(0)} Ko/s`) },
-};
-
-function SparkTip({ active, payload, k, label, fmt }: { active?: boolean; payload?: { value?: number; payload?: Record<string, unknown> }[]; k: string; label?: string; fmt?: (v: number) => string }) {
-  if (!active || !payload?.length) return null;
-  const v = payload[0].value;
-  const ts = payload[0].payload?.ts as number | undefined;
-  const meta = SERIES[k];
-  const f = fmt ?? meta?.fmt ?? ((x: number) => x.toFixed(1));
-  const ago = ts ? Math.max(0, Math.round((Date.now() - ts) / 1000)) : null;
-  return (
-    <div className="rounded-lg border border-white/10 bg-[#151821]/95 px-2.5 py-1.5 text-xs shadow-xl">
-      <div className="font-semibold text-fg">{label ?? meta?.label ?? k} : {v == null ? "—" : f(v)}</div>
-      {ts && <div className="text-muted">{new Date(ts).toLocaleTimeString("fr-FR")}{ago != null ? ` · il y a ${ago < 60 ? `${ago} s` : `${Math.round(ago / 60)} min`}` : ""}</div>}
-    </div>
-  );
-}
-
-export function Spark({ data, k, color = "var(--primary)", max, height = 50, label, fmt }: { data: Record<string, unknown>[]; k: string; color?: string; max?: number; height?: number; label?: string; fmt?: (v: number) => string }) {
-  const id = `g-${k}-${color.replace(/[^a-z0-9]/gi, "")}`;
-  return (
-    <div style={{ height }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.45} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <YAxis hide domain={[0, max ?? "auto"]} />
-          <Tooltip content={<SparkTip k={k} label={label} fmt={fmt} />} cursor={{ stroke: "rgba(255,255,255,.25)", strokeWidth: 1 }} isAnimationActive={false} wrapperStyle={{ outline: "none", zIndex: 30 }} />
-          <Area type="monotone" dataKey={k} stroke={color} strokeWidth={1.6} fill={`url(#${id})`} isAnimationActive={false} connectNulls activeDot={{ r: 3.5, strokeWidth: 0, fill: color }} />
-        </AreaChart>
-      </ResponsiveContainer>
+      <div className="h-full w-full origin-left rounded-full " style={{ transform: `scaleX(${f})`, background: color }} />
     </div>
   );
 }

@@ -3,7 +3,8 @@ import { Activity, Download, FlaskConical, Gamepad, Maximize2, MonitorPlay, Rada
 import { Button, Card, Confirm, Empty, Field, KV, Notice, PageHeader, StatusBadge, Tabs, Toggle } from "../components/ui";
 import { call, type Console, type PsStatus, type RpProfile, type RpTest } from "../lib/api";
 import { dateTime, num } from "../lib/format";
-import { useAction, useConfig, useGpuVendor, useLive, useLoad } from "../lib/store";
+import { useAction, useConfig, useGpuVendor, useLoad } from "../lib/store";
+import { useRpRunning, useSnap } from "../lib/live";
 
 type Tab = "console" | "remote" | "optimizer";
 
@@ -128,7 +129,8 @@ function RemoteTab() {
 function OptimizerTab() {
   const { run, busy } = useAction();
   const { cfg } = useConfig();
-  const { snap, rpRunning } = useLive();
+  const rpRunning = useRpRunning();
+  const snap = useSnap((s) => ({ gpu: { load: Math.round(s.gpu.load ?? NaN), temp: s.gpu.temp }, cpu: { load: Math.round(s.cpu.load ?? NaN) }, latency_ms: s.latency_ms }));
   const [profiles] = useLoad(() => call<RpProfile[]>("rp_profiles"), []);
   const [tests, , , reloadTests] = useLoad(() => call<RpTest[]>("rp_tests"), []);
   const [benchProfile, setBenchProfile] = useState("Balanced");

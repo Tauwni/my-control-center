@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, useEffect, useMemo, useState } from "react";
 import GamePage from "./GamePage";
-import GamePerformance from "./GamePerformance";
 import OverlaySettings from "./OverlaySettings";
 import { open } from "@tauri-apps/plugin-dialog";
 import { BarChart3, Gamepad2, Layers, Heart, LibraryBig, Plus, RefreshCw, Search, Star } from "lucide-react";
@@ -30,6 +29,8 @@ function Cover({ g, running, onOpen, onPlay }: { g: Game; running: boolean; onOp
     </div>
   );
 }
+
+const GamePerformance = lazy(() => import("./GamePerformance"));
 
 export default function GamingHub({ openId, onHome }: { openId?: string | null; onHome?: () => void }) {
   const { cfg, update } = useConfig();

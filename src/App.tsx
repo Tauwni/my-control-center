@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, House, Image, LayoutDashboard, Minus, Monitor, Palette, Settings as SettingsIcon, Square, X, Zap,
+  Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, House, Image, Minus, Monitor, Palette, Settings as SettingsIcon, Square, X, Zap,
   Code2,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -8,7 +8,6 @@ import { useConfig, useGpuVendor, useLive, useToast } from "./lib/store";
 import NvidiaCenter from "./pages/NvidiaCenter";
 import { isTauri } from "./lib/api";
 import Home from "./pages/Home";
-import Dashboard from "./pages/Dashboard";
 import Hardware from "./pages/Hardware";
 import Cooling from "./pages/Cooling";
 import RgbStudio from "./pages/RgbStudio";
@@ -23,25 +22,34 @@ import Settings from "./pages/Settings";
 import StorageAnalyzer from "./pages/StorageAnalyzer";
 import Developer from "./pages/Developer";
 import { call } from "./lib/api";
+import { scroller } from "./lib/memory";
 import { FirstRun } from "./components/Setup";
 import { UpdateBanner } from "./components/Updates";
 
-export type PageId = "home" | "dashboard" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "settings" | "developer";
+export type PageId = "home" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "settings" | "developer";
 
-const NAV: { id: PageId; label: string; icon: ReactNode }[] = [
-  { id: "home", label: "Accueil", icon: <House size={18} /> },
-  { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={18} /> },
-  { id: "hardware", label: "Hardware", icon: <Cpu size={18} /> },
-  { id: "cooling", label: "Cooling", icon: <Fan size={18} /> },
-  { id: "rgb", label: "RGB Studio", icon: <Palette size={18} /> },
-  { id: "gaming", label: "Gaming Hub", icon: <Gamepad2 size={18} /> },
-  { id: "amd", label: "AMD Center", icon: <Zap size={18} /> },
-  { id: "wallpaper", label: "Wallpaper Studio", icon: <Image size={18} /> },
-  { id: "windows", label: "Windows Manager", icon: <Monitor size={18} /> },
-  { id: "playstation", label: "PlayStation Center", icon: <PsIcon /> },
-  { id: "automation", label: "Automation Center", icon: <Bot size={18} /> },
-  { id: "stats", label: "Statistics", icon: <Activity size={18} /> },
-  { id: "settings", label: "Settings", icon: <SettingsIcon size={18} /> },
+type NavItem = { id: PageId; label: string; icon: ReactNode };
+const NAV: { group: string; items: NavItem[] }[] = [
+  { group: "Jeux", items: [
+    { id: "home", label: "Accueil", icon: <House size={18} /> },
+    { id: "gaming", label: "Mes jeux", icon: <Gamepad2 size={18} /> },
+    { id: "playstation", label: "PlayStation", icon: <PsIcon /> },
+  ] },
+  { group: "PC", items: [
+    { id: "hardware", label: "Matériel", icon: <Cpu size={18} /> },
+    { id: "cooling", label: "Ventilation", icon: <Fan size={18} /> },
+    { id: "amd", label: "Carte AMD", icon: <Zap size={18} /> },
+    { id: "windows", label: "Windows", icon: <Monitor size={18} /> },
+    { id: "stats", label: "Statistiques", icon: <Activity size={18} /> },
+  ] },
+  { group: "Ambiance", items: [
+    { id: "rgb", label: "Éclairage RGB", icon: <Palette size={18} /> },
+    { id: "wallpaper", label: "Fonds d'écran", icon: <Image size={18} /> },
+  ] },
+  { group: "Réglages", items: [
+    { id: "automation", label: "Automatisations", icon: <Bot size={18} /> },
+    { id: "settings", label: "Paramètres", icon: <SettingsIcon size={18} /> },
+  ] },
 ];
 
 function PsIcon() {
@@ -80,7 +88,9 @@ export default function App() {
   const [page, setPageRaw] = useState<PageId>("home");
   const [gameId, setGameId] = useState<string | null>(null);
   const [storageRoot, setStorageRoot] = useState<string | null>(null);
-  const setPage = (p: PageId) => { setStorageRoot(null); setGameId(null); setPageRaw(p); };
+  // each click on the menu opens the page at its start (My games: the library, not the last game page)
+  const [visit, setVisit] = useState(0);
+  const setPage = (p: PageId) => { setStorageRoot(null); setGameId(null); setPageRaw(p); setVisit((v) => v + 1); const el = scroller(); if (el) el.scrollTop = 0; };
   const openGame = (id: string) => { setPage("gaming"); setGameId(id); };
   const { cfg } = useConfig();
   // any page can open the storage analysis: window.dispatchEvent(new CustomEvent("mcc:storage", { detail: "C:\\" }))
@@ -96,18 +106,21 @@ export default function App() {
   // developer page: only on a PC that has the "developer" file in the data folder
   const [dev, setDev] = useState(false);
   useEffect(() => { if (isTauri) call<boolean>("dev_mode").then(setDev).catch(() => {}); }, []);
-  const nav = [
-    ...NAV.filter((n) => n.id !== "amd" || vendor === "amd" || vendor === "nvidia").map((n) => (n.id === "amd" && vendor === "nvidia" ? { ...n, label: "NVIDIA Center" } : n)),
-    ...(dev ? [{ id: "developer" as PageId, label: "Développeur", icon: <Code2 size={18} /> }] : []),
-  ];
+  const nav = NAV.map(({ group, items }) => ({
+    group,
+    items: [
+      ...items.filter((n) => n.id !== "amd" || vendor === "amd" || vendor === "nvidia").map((n) => (n.id === "amd" && vendor === "nvidia" ? { ...n, label: "Carte NVIDIA" } : n)),
+      ...(dev && group === "Réglages" ? [{ id: "developer" as PageId, label: "Développeur", icon: <Code2 size={18} /> }] : []),
+    ],
+  }));
+  const pageLabel = nav.flatMap((g) => g.items).find((n) => n.id === page)?.label ?? "";
 
   const pages: Record<PageId, ReactNode> = {
     home: <Home go={setPage} openGame={openGame} />,
-    dashboard: <Dashboard go={setPage} />,
     hardware: <Hardware />,
     cooling: <Cooling />,
     rgb: <RgbStudio />,
-    gaming: <GamingHub openId={gameId} />,
+    gaming: <GamingHub key={visit} openId={gameId} onHome={() => setPage("home")} />,
     amd: vendor === "nvidia" ? <NvidiaCenter /> : <AmdCenter />,
     wallpaper: <WallpaperStudio />,
     windows: <WindowsManager />,
@@ -120,11 +133,11 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-    <TitleBar title={`MY CONTROL CENTER — ${storageRoot ? `Analyse du disque ${storageRoot.replace(/\\$/, "")}` : nav.find((n) => n.id === page)?.label ?? ""}`} />
+    <TitleBar title={`MY CONTROL CENTER — ${storageRoot ? `Analyse du disque ${storageRoot.replace(/\\$/, "")}` : pageLabel}`} />
     {isTauri && <UpdateBanner />}
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-black/20 backdrop-blur-xl">
-        <div className="flex items-center gap-3 px-5 pb-6 pt-6">
+        <div className="flex items-center gap-3 px-5 pb-4 pt-5">
           <div className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-primary to-secondary shadow-[var(--glow)]">
             <Gauge size={20} className="text-white" />
           </div>
@@ -133,18 +146,24 @@ export default function App() {
             <div className="font-display text-[15px] font-bold tracking-wide text-primary">CENTER</div>
           </div>
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-          {nav.map((n) => (
+        <nav aria-label="Menu principal" className="flex-1 space-y-4 overflow-y-auto px-3 pb-4 pt-1">
+          {nav.map((g) => (
+          <div key={g.group} role="group" aria-label={g.group} className="space-y-0.5">
+          <div className="px-3 pb-1 text-xs font-medium text-muted/80">{g.group}</div>
+          {g.items.map((n) => (
             <button
               key={n.id}
               onClick={() => setPage(n.id)}
-              className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${page === n.id ? "bg-primary/15 text-fg" : "text-muted hover:bg-white/5 hover:text-fg"}`}
+              aria-current={page === n.id ? "page" : undefined}
+              className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${page === n.id ? "bg-primary/15 text-fg" : "text-muted hover:bg-white/5 hover:text-fg"}`}
             >
               {page === n.id && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-primary" />}
               <span className={page === n.id ? "text-primary" : ""}>{n.icon}</span>
               {n.label}
               {n.id === "playstation" && rpRunning && <span className="pulse-dot ml-auto h-2 w-2 rounded-full bg-sky-400" />}
             </button>
+          ))}
+          </div>
           ))}
         </nav>
         <div className="space-y-2 border-t border-line px-5 py-4 text-xs text-muted">
@@ -153,7 +172,7 @@ export default function App() {
           )}
           <div className="flex items-center gap-2">
             <span className={`h-2 w-2 rounded-full ${snap ? "bg-ok pulse-dot" : "bg-white/20"}`} />
-            {snap ? "Monitoring actif" : isTauri ? "Démarrage…" : "Aperçu hors application"}
+            {snap ? "Surveillance active" : isTauri ? "Démarrage…" : "Aperçu hors application"}
           </div>
           <div className="flex items-center gap-2">
             <span className={`h-2 w-2 rounded-full ${snap?.lhm_ok ? "bg-ok" : "bg-warn"}`} />
@@ -163,7 +182,7 @@ export default function App() {
       </aside>
 
       {isTauri && <FirstRun />}
-      <main className="relative flex-1 overflow-y-auto">
+      <main id="page-scroll" className="relative flex-1 overflow-y-auto">
         <div key={page + (storageRoot ?? "")} className="mx-auto max-w-[1500px] px-8 py-7 fade-in">{cfg || !isTauri ? (storageRoot ? <StorageAnalyzer root={storageRoot} onBack={() => setStorageRoot(null)} /> : pages[page]) : null}</div>
       </main>
 
@@ -176,7 +195,7 @@ export default function App() {
             }`}
           >
             <span className="flex-1 selectable">{t.text}</span>
-            <button onClick={() => dismiss(t.id)} className="text-muted hover:text-fg"><X size={14} /></button>
+            <button aria-label="Fermer ce message" onClick={() => dismiss(t.id)} className="text-muted hover:text-fg"><X size={14} /></button>
           </div>
         ))}
       </div>

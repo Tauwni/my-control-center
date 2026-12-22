@@ -67,7 +67,7 @@ export default function Automation() {
   return (
     <>
       <PageHeader
-        title="Automation Center"
+        title="Automatisations"
         subtitle="Scénarios déclenchés par vos jeux et PS Remote Play"
         icon={<Bot />}
         actions={
@@ -100,7 +100,7 @@ export default function Automation() {
                   >
                     {(o) => <Button small kind="ghost" icon={<Play size={13} />} busy={busy === r.id} onClick={o}>Tester</Button>}
                   </Confirm>
-                  <Toggle checked={r.enabled} onChange={(v) => setRule(r.id, (x) => { x.enabled = v; })} />
+                  <Toggle name={r.name} checked={r.enabled} onChange={(v) => setRule(r.id, (x) => { x.enabled = v; })} />
                 </div>
                 {open && (
                   <div className="mt-4 space-y-4 border-t border-line pt-4">

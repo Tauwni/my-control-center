@@ -14,7 +14,7 @@ export default function WindowsManager() {
 
   return (
     <>
-      <PageHeader title="Windows Manager" subtitle={w ? `${w.computer} · ${w.static_info.os}` : "Paramètres Windows"} icon={<Monitor />} actions={<Button busy={loading} onClick={reload}>Actualiser</Button>} />
+      <PageHeader title="Windows" subtitle={w ? `${w.computer} · ${w.static_info.os}` : "Paramètres Windows"} icon={<Monitor />} actions={<Button busy={loading} onClick={reload}>Actualiser</Button>} />
 
       <div className="grid grid-cols-12 gap-[var(--gap)]">
         <Card className="col-span-12 xl:col-span-6" title="Apparence" icon={<Sun size={16} />}>
@@ -22,11 +22,11 @@ export default function WindowsManager() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div><div className="text-sm">Mode sombre des applications</div><div className="text-xs text-muted">Thème des applications Windows</div></div>
-                <Toggle checked={!w.theme.apps_light} onChange={(v) => set("apps_dark", String(v))} />
+                <Toggle name="Applications en mode sombre" checked={!w.theme.apps_light} onChange={(v) => set("apps_dark", String(v))} />
               </div>
               <div className="flex items-center justify-between">
                 <div><div className="text-sm">Mode sombre du système</div><div className="text-xs text-muted">Barre des tâches, menu Démarrer</div></div>
-                <Toggle checked={!w.theme.system_light} onChange={(v) => set("system_dark", String(v))} />
+                <Toggle name="Windows en mode sombre" checked={!w.theme.system_light} onChange={(v) => set("system_dark", String(v))} />
               </div>
               <div className="flex gap-2">
                 <Button icon={<Moon size={15} />} onClick={() => set("dark_mode", "true")}>Tout en sombre</Button>
@@ -77,7 +77,7 @@ export default function WindowsManager() {
           {w && (
             <div className="mt-4 flex items-center justify-between rounded-xl bg-panel2/50 p-3">
               <div><div className="text-sm">Mode Jeu Windows</div><div className="text-xs text-muted">Priorise le jeu au premier plan</div></div>
-              <Toggle checked={!!w.game_mode} onChange={(v) => set("game_mode", String(v))} />
+              <Toggle name="Mode Jeu" checked={!!w.game_mode} onChange={(v) => set("game_mode", String(v))} />
             </div>
           )}
         </Card>
@@ -108,7 +108,7 @@ export default function WindowsManager() {
             {w?.startup.map((s) => (
               <div key={s.scope + s.name} className="flex items-center justify-between gap-3 rounded-lg bg-panel2/40 px-3 py-2">
                 <div className="min-w-0"><div className="truncate text-sm">{s.name}</div><div className="truncate text-[11px] text-muted" title={s.command}>{s.scope} · {s.command}</div></div>
-                <Toggle checked={s.enabled} disabled={!s.editable} onChange={(v) => set(`startup:${s.name}`, String(v))} />
+                <Toggle name={`Démarrage : ${s.name}`} checked={s.enabled} disabled={!s.editable} onChange={(v) => set(`startup:${s.name}`, String(v))} />
               </div>
             ))}
           </div>

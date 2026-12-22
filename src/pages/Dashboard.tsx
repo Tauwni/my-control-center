@@ -1,10 +1,11 @@
-import { Cpu, ExternalLink, Fan, HardDrive, LayoutDashboard, MemoryStick, Network, Thermometer, Zap } from "lucide-react";
+import { Cpu, ExternalLink, Fan, HardDrive, MemoryStick, Network, Thermometer, Zap } from "lucide-react";
 import type { PageId } from "../App";
-import { Bar, Button, Card, Gauge, Notice, PageHeader, Spark, Stat, StatusBadge, type Avail } from "../components/ui";
+import { Bar, Button, Card, Gauge, Notice, Spark, Stat, StatusBadge, type Avail } from "../components/ui";
 import { call, type ModuleDiag, openStorage } from "../lib/api";
 import { bytes, num, rate, tempColor } from "../lib/format";
 import { useConfig, useLive, useLoad, useToast } from "../lib/store";
 
+/** State of the PC, shown on the home page under the last game. */
 export default function Dashboard({ go }: { go: (p: PageId) => void }) {
   const { snap, recent } = useLive();
   const { cfg } = useConfig();
@@ -12,7 +13,7 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
   const [diag] = useLoad(() => call<ModuleDiag[]>("diagnostics"), [], 30000);
 
   if (!snap) {
-    return <PageHeader title="Dashboard" subtitle="Lecture des capteurs…" icon={<LayoutDashboard />} />;
+    return <p className="text-sm text-muted">Lecture des capteurs…</p>;
   }
   const cpuTempAlert = cfg?.hardware.cpu_temp_alert ?? 85;
   const gpuTempAlert = cfg?.hardware.gpu_temp_alert ?? 90;
@@ -21,19 +22,17 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
 
   return (
     <>
-      <PageHeader title="Dashboard" subtitle={`${snap.cpu.name} · ${snap.gpu.name || "GPU"}`} icon={<LayoutDashboard />} />
-
       {!snap.lhm_ok && (
         <div className="mb-4">
           <Notice kind="warn" title="Températures, consommation et ventilateurs indisponibles">
             Ces capteurs viennent de LibreHardwareMonitor, qui n'est pas joignable ({snap.lhm_error}). La charge CPU/GPU, la RAM, la VRAM, les disques et le réseau restent mesurés par Windows.{" "}
-            <button className="underline" onClick={() => go("hardware")}>Configurer dans Hardware</button>
+            <button className="underline" onClick={() => go("hardware")}>Configurer dans Matériel</button>
           </Notice>
         </div>
       )}
 
       <div className="grid grid-cols-12 gap-[var(--gap)]">
-        <Card className="col-span-12 xl:col-span-8" title="Vue d'ensemble" icon={<Zap size={16} />}>
+        <Card className="col-span-12 xl:col-span-8" title="Vue d'ensemble" icon={<Zap size={16} />} actions={<span className="truncate text-xs text-muted">{snap.cpu.name} · {snap.gpu.name || "GPU"}</span>}>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Gauge value={snap.cpu.load} label="CPU" sub={avgFreq ? `${num(avgFreq / 1000, 2)} GHz` : undefined} />
             <Gauge value={snap.gpu.load} label="GPU" color="var(--secondary)" sub={snap.gpu.core_clock ? `${num(snap.gpu.core_clock)} MHz` : undefined} />

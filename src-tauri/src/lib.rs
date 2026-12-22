@@ -625,7 +625,7 @@ async fn lhm_start(st: Shared<'_>) -> Result<String, String> {
     blocking(move || {
         let exe = st.cfg.lock().unwrap().hardware.lhm_path.clone();
         if exe.is_empty() || !std::path::Path::new(&exe).exists() {
-            return Err("Indiquez l'emplacement de LibreHardwareMonitor.exe dans Paramètres > Hardware".into());
+            return Err("Indiquez l'emplacement de LibreHardwareMonitor.exe dans Paramètres > Matériel".into());
         }
         let changed = sensors::lhm::enable_web_server(&exe)?;
         let running = util::running_process_names().iter().any(|p| p == "librehardwaremonitor.exe");
@@ -682,7 +682,7 @@ async fn lhm_background_set(st: Shared<'_>, enable: bool) -> Result<String, Stri
         let exe = st.cfg.lock().unwrap().hardware.lhm_path.clone();
         let msg = if enable {
             if exe.is_empty() || !std::path::Path::new(&exe).exists() {
-                return Err("LibreHardwareMonitor.exe introuvable : indiquez son emplacement dans Paramètres > Hardware".into());
+                return Err("LibreHardwareMonitor.exe introuvable : indiquez son emplacement dans Paramètres > Matériel".into());
             }
             sensors::lhm::enable_background_options(&exe)?;
             let user = util::run_hidden("whoami.exe", &[]).map(|s| s.trim().to_string()).unwrap_or_default();

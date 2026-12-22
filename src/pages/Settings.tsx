@@ -11,8 +11,8 @@ import { useAction, useConfig, useLoad } from "../lib/store";
 
 type Cat = "general" | "appearance" | "hardware" | "integrations" | "notifications" | "storage" | "shortcuts" | "backup" | "privacy" | "logs" | "diagnostics";
 const CATS: [Cat, string][] = [
-  ["general", "Général"], ["appearance", "Apparence"], ["hardware", "Hardware"], ["integrations", "Intégrations"], ["notifications", "Notifications"],
-  ["storage", "Stockage & statistiques"], ["shortcuts", "Raccourcis"], ["backup", "Sauvegarde"], ["privacy", "Confidentialité"], ["logs", "Logs"], ["diagnostics", "Diagnostics"],
+  ["general", "Général"], ["appearance", "Apparence"], ["hardware", "Matériel"], ["integrations", "Intégrations"], ["notifications", "Notifications"],
+  ["storage", "Stockage & statistiques"], ["shortcuts", "Raccourcis"], ["backup", "Sauvegarde"], ["privacy", "Confidentialité"], ["logs", "Journaux"], ["diagnostics", "Diagnostics"],
 ];
 
 const THEMES: [string, string, string][] = [["dark", "Dark Gaming", "#0b0d12"], ["amoled", "AMOLED Black", "#000000"], ["minimal", "Minimal", "#15171c"], ["custom", "Custom Theme", ""]];
@@ -40,7 +40,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Configuration de MY CONTROL CENTER" icon={<SettingsIcon />} />
+      <PageHeader title="Paramètres" subtitle="Configuration de MY CONTROL CENTER" icon={<SettingsIcon />} />
       <div className="grid grid-cols-12 gap-[var(--gap)]">
         <nav className="col-span-12 space-y-1 lg:col-span-3 xl:col-span-2">
           {CATS.map(([id, l]) => (
@@ -95,7 +95,7 @@ export default function Settings() {
           )}
 
           {cat === "hardware" && (
-            <Card title="Hardware & capteurs">
+            <Card title="Matériel et capteurs">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field label="Fréquence de rafraîchissement" hint="Intervalle de lecture des capteurs">
                   <select value={cfg.hardware.poll_ms} onChange={(e) => u((d) => { d.hardware.poll_ms = Number(e.target.value); })}>{[500, 1000, 2000, 5000].map((v) => <option key={v} value={v}>{v / 1000} s</option>)}</select>
@@ -110,7 +110,7 @@ export default function Settings() {
           )}
 
           {cat === "integrations" && (
-            <Card title="Intégrations (RGB, Cooling, AMD, Wallpaper, Remote Play)">
+            <Card title="Intégrations (RGB, ventilation, AMD, fonds d'écran, Remote Play)">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field label="Hôte SDK OpenRGB"><input type="text" value={cfg.rgb.host} onChange={(e) => u((d) => { d.rgb.host = e.target.value; })} /></Field>
                 <Field label="Port SDK OpenRGB"><input type="number" value={cfg.rgb.port} onChange={(e) => u((d) => { d.rgb.port = Number(e.target.value); })} /></Field>
@@ -153,7 +153,7 @@ export default function Settings() {
           )}
 
           {cat === "shortcuts" && (
-            <Card title="Raccourcis du Dashboard">
+            <Card title="Raccourcis de l'accueil">
               <div className="space-y-2">
                 {cfg.dashboard_shortcuts.map((s, i) => (
                   <div key={i} className="flex gap-2">

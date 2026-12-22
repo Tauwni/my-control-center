@@ -17,7 +17,7 @@ export default function WallpaperStudio() {
   return (
     <>
       <PageHeader
-        title="Wallpaper Studio"
+        title="Fonds d'écran"
         subtitle="Wallpaper Engine via sa ligne de commande officielle"
         icon={<Image />}
         actions={<Button icon={<RefreshCw size={15} />} busy={loading} onClick={reload}>Actualiser</Button>}
@@ -50,7 +50,7 @@ export default function WallpaperStudio() {
                 </div>
               )}
             </div>
-            <p className="mt-3 text-xs text-muted">Pause pendant un jeu et restauration à sa fermeture : Automation Center (actions « Wallpaper Engine : pause » et « changer de fond »).</p>
+            <p className="mt-3 text-xs text-muted">Pause pendant un jeu et restauration à sa fermeture : Automatisations (actions « Wallpaper Engine : pause » et « changer de fond »).</p>
           </Card>
 
           <Card title={`Bibliothèque (${list.length})`} actions={

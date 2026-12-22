@@ -2,14 +2,17 @@
 // computed from what was measured on this PC (no generic database).
 import { useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { AlertOctagon, Clock, Cpu, Flame, Gauge as GaugeIcon, Lightbulb, Trophy } from "lucide-react";
-import { Card, Empty } from "../components/ui";
-import { call, type GameAgg, type GamesOverview, type StaticInfo, type WinInfo } from "../lib/api";
+import { AlertOctagon, Check, Clock, Cpu, Flame, Gauge as GaugeIcon, Lightbulb, Trophy } from "lucide-react";
+import { Button, Card, Empty } from "../components/ui";
+import { call, type AmdSet, type GameAgg, type GamesOverview, type StaticInfo, type WinInfo } from "../lib/api";
 import { dateTime, duration, num } from "../lib/format";
-import { useLoad } from "../lib/store";
+import { useConfig, useLoad } from "../lib/store";
+import { useAdlx } from "../components/AmdSettings";
+import { applyCap, undoCap } from "../lib/advice";
 
-interface Ctx { vendor: string; vramMb: number | null; hz: number }
-interface Advice { level: "info" | "warn"; text: string }
+export interface Ctx { vendor: string; vramMb: number | null; hz: number }
+/** cap: FPS limit (AMD driver setting) that answers this advice */
+export interface Advice { level: "info" | "warn"; text: string; cap?: number }
 
 /** Advice from the sessions measured for this game (all thresholds documented inline). */
 export function adviseGame(g: GameAgg, ctx: Ctx): Advice[] {
@@ -19,23 +22,26 @@ export function adviseGame(g: GameAgg, ctx: Ctx): Advice[] {
   if (g.max_vram != null && ctx.vramMb && g.max_vram / ctx.vramMb >= 0.9)
     out.push({ level: "warn", text: `Mémoire vidéo pleine (${num((g.max_vram / ctx.vramMb) * 100, 0)} %) : baissez Textures d'un cran (Ultra → Élevé). C'est la cause n°1 des saccades et des crashs.` });
   if ((g.max_hotspot ?? 0) >= 100 || (g.max_gpu_temp ?? 0) >= 85)
-    out.push({ level: "warn", text: `Carte graphique très chaude (${num(g.max_hotspot ?? g.max_gpu_temp, 0)} °C) : limitez les FPS ou renforcez la ventilation (page Cooling).` });
+    out.push({ level: "warn", text: `Carte graphique très chaude (${num(g.max_hotspot ?? g.max_gpu_temp, 0)} °C) : limitez les FPS ou renforcez la ventilation (page Ventilation).`, cap: ctx.hz && (g.avg_fps ?? 0) > ctx.hz ? ctx.hz - 3 : undefined });
   if ((g.max_cpu_temp ?? 0) >= 90) out.push({ level: "warn", text: `Processeur à ${num(g.max_cpu_temp, 0)} °C : vérifiez le ventirad et la courbe de ventilation.` });
   if (g.avg_fps != null) {
     if (g.avg_fps < 50) {
       if ((g.avg_gpu ?? 0) >= 90) out.push({ level: "info", text: `${num(g.avg_fps, 0)} FPS en moyenne avec la carte graphique à fond : activez ${up}, puis baissez Ombres et Éclairage volumétrique (les plus gourmands pour le moins de différence visible).` });
       else if ((g.avg_cpu ?? 0) >= 70 || (g.avg_gpu ?? 100) < 70) out.push({ level: "info", text: `${num(g.avg_fps, 0)} FPS alors que la carte graphique n'est pas à fond : le processeur limite. Baissez Distance d'affichage, Densité de foule / PNJ et Physique ; l'upscaling aidera peu.` });
     } else if (ctx.hz && g.avg_fps > ctx.hz * 1.25) {
-      out.push({ level: "info", text: `${num(g.avg_fps, 0)} FPS pour un écran ${ctx.hz} Hz : limitez à ${ctx.hz - 3} FPS (moins de chaleur, de bruit et une image plus régulière) ou montez la qualité.` });
+      out.push({ level: "info", text: `${num(g.avg_fps, 0)} FPS pour un écran ${ctx.hz} Hz : limitez à ${ctx.hz - 3} FPS (moins de chaleur, de bruit et une image plus régulière) ou montez la qualité.`, cap: ctx.hz - 3 });
     }
     if (g.low_fps != null && g.avg_fps > 0 && g.low_fps / g.avg_fps < 0.5)
-      out.push({ level: "info", text: `Gros écart entre la moyenne (${num(g.avg_fps, 0)}) et les moments lents (${num(g.low_fps, 0)}) : des saccades. Fermez les programmes en arrière-plan, et limitez les FPS juste sous la moyenne pour lisser.` });
+      out.push({ level: "info", text: `Gros écart entre la moyenne (${num(g.avg_fps, 0)}) et les moments lents (${num(g.low_fps, 0)}) : des saccades. Fermez les programmes en arrière-plan, et limitez les FPS juste sous la moyenne pour lisser.`, cap: g.avg_fps >= 40 && !(ctx.hz && g.avg_fps > ctx.hz * 1.25) ? Math.floor(g.avg_fps * 0.95) : undefined });
   }
+  // one button at most: the first limit proposed is the one that matters
+  const first = out.findIndex((a) => a.cap);
+  out.forEach((a, i) => { if (i !== first) delete a.cap; });
   if (!out.length && g.avg_fps != null) out.push({ level: "info", text: "Rien à signaler : les réglages actuels conviennent à votre PC." });
   return out;
 }
 
-export default function GamePerformance({ onOpen }: { onOpen: (gameId: string) => void }) {
+export default function GamePerformance({ known, onOpen }: { known: Set<string>; onOpen: (gameId: string) => void }) {
   const [days, setDays] = useState(30);
   const [ov] = useLoad(() => call<GamesOverview>("games_overview", { days }), [days], 30000);
   const [si] = useLoad(() => call<StaticInfo>("get_static_info"), []);
@@ -103,7 +109,12 @@ export default function GamePerformance({ onOpen }: { onOpen: (gameId: string) =
                   {adv.length > 0 && (
                     <div className="mt-3 space-y-1.5 border-t border-line pt-3">
                       <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><Lightbulb size={12} />Réglages conseillés</div>
-                      {adv.map((a, i) => <p key={i} className={`text-sm ${a.level === "warn" ? "text-amber-300" : "text-fg/90"}`}>{a.text}</p>)}
+                      {adv.map((a, i) => (
+                        <div key={i} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                          <p className={`min-w-0 flex-1 basis-80 text-sm ${a.level === "warn" ? "text-amber-300" : "text-fg/90"}`}>{a.text}</p>
+                          {a.cap && ctx.vendor === "amd" && known.has(g.game_id) && <ApplyCap gameId={g.game_id} cap={a.cap} />}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -114,6 +125,31 @@ export default function GamePerformance({ onOpen }: { onOpen: (gameId: string) =
       )}
     </div>
   );
+}
+
+/** Previous settings of the games changed from here, to put them back ("Annuler"). */
+const before = new Map<string, AmdSet[]>();
+
+/** "Apply to this game": writes the FPS limit in the settings of this game only (applied at its next launch). */
+function ApplyCap({ gameId, cap }: { gameId: string; cap: number }) {
+  const { cfg, update } = useConfig();
+  const [adlx] = useAdlx();
+  const frtc = adlx?.settings.find((s) => s.id === "frtc");
+  if (!cfg || !frtc?.supported) return null;
+  const sets = cfg.games.amd?.[gameId] ?? [];
+  const value = Math.max(frtc.min, Math.min(frtc.max, cap));
+  const get = (id: string, field: string) => sets.find((s) => s.id === id && s.field === field)?.value;
+  const save = (v: AmdSet[]) => update((c) => { c.games.amd = { ...(c.games.amd ?? {}) }; if (v.length) c.games.amd[gameId] = v; else delete c.games.amd[gameId]; });
+  if (get("frtc", "enabled"))
+    return (
+      <span className="flex items-center gap-3 text-sm">
+        <span className="flex items-center gap-1.5 text-green-300"><Check size={15} />Limite de {get("frtc", "value") ?? "—"} FPS au prochain lancement</span>
+        <Button small onClick={() => { save(undoCap(sets, before.get(gameId))); before.delete(gameId); }}>Annuler</Button>
+      </span>
+    );
+  // Chill already drives the FPS of this game: two limiters would fight
+  if (get("chill", "enabled")) return <span className="text-xs text-muted">Radeon Chill règle déjà les FPS de ce jeu.</span>;
+  return <Button small kind="primary" onClick={() => { before.set(gameId, sets); save(applyCap(sets, value)); }}>Appliquer à ce jeu ({value} FPS)</Button>;
 }
 
 function Tile({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub?: string }) {

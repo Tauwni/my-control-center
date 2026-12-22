@@ -136,7 +136,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         if (e.payload.event === "start" && e.payload.name) push("info", `Jeu détecté : ${e.payload.name}`);
       }),
       listen<{ game_id: string; name: string }>("crash", (e) =>
-        push("warn", `${e.payload.name} s'est fermé sur un crash. Gaming Hub > ${e.payload.name} > « Analyser les crashs » pour voir quoi régler.`),
+        push("warn", `${e.payload.name} s'est fermé sur un crash. Mes jeux > ${e.payload.name} > « Analyser les crashs » pour voir quoi régler.`),
       ),
     ];
     return () => { un.forEach((p) => p.then((f) => f())); };

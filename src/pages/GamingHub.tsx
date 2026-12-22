@@ -3,55 +3,44 @@ import GamePage from "./GamePage";
 import GamePerformance from "./GamePerformance";
 import OverlaySettings from "./OverlaySettings";
 import { open } from "@tauri-apps/plugin-dialog";
-import { BarChart3, Gamepad2, Layers, Heart, LibraryBig, Play, Plus, RefreshCw, Search, Star } from "lucide-react";
+import { BarChart3, Gamepad2, Layers, Heart, LibraryBig, Plus, RefreshCw, Search, Star } from "lucide-react";
 import { Button, Card, Empty, Field, Modal, PageHeader, Tabs } from "../components/ui";
-import { call, imgSrc, type Game, type GameExtra } from "../lib/api";
+import { GameArt, PlayDot } from "../components/GameArt";
+import { useRemembered, useScrollMemory } from "../lib/memory";
+import { call, type Game, type GameExtra } from "../lib/api";
 import { dateTime } from "../lib/format";
 import { useAction, useConfig, useLoad, useToast } from "../lib/store";
 
-const PLATFORM_COLORS: Record<string, string> = {
-  Steam: "#1b2838", "Epic Games": "#2a2a2a", Xbox: "#107c10", "Ubisoft Connect": "#0070ff", "EA App": "#ff4747", "Battle.net": "#148eff", Riot: "#d13639", Manuel: "#555",
-};
-
-function Cover({ g, running, onClick }: { g: Game; running: boolean; onClick: () => void }) {
-  const [broken, setBroken] = useState(false);
-  const src = imgSrc(g.cover);
-  const isLogo = g.platform === "Xbox";
+/** The cover opens the game page, the round button launches the game: two buttons side by side. */
+function Cover({ g, running, onOpen, onPlay }: { g: Game; running: boolean; onOpen: () => void; onPlay: () => void }) {
   return (
-    <button onClick={onClick} className="group relative aspect-[2/3] overflow-hidden rounded-2xl border border-line bg-panel2 text-left transition hover:-translate-y-1 hover:border-primary/60 hover:shadow-[var(--glow)]">
-      {src && !broken ? (
-        <img src={src} onError={() => setBroken(true)} className={`h-full w-full ${isLogo ? "object-contain p-8" : "object-cover"}`} style={isLogo ? { background: PLATFORM_COLORS.Xbox } : undefined} loading="lazy" draggable={false} />
-      ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-4 text-center" style={{ background: `radial-gradient(circle at 50% 35%, ${PLATFORM_COLORS[g.platform] ?? "#333"}cc, #0b0d12 75%)` }}>
-          {g.icon && <img src={imgSrc(g.icon)} className="h-24 w-24 object-contain drop-shadow-[0_8px_24px_rgba(0,0,0,.6)]" draggable={false} />}
-          <span className="font-display text-lg font-semibold">{g.name}</span>
-        </div>
-      )}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-10">
-        <div className="truncate text-sm font-semibold">{g.name}</div>
-        <div className="text-[11px] text-white/60">{g.platform}{g.category ? ` · ${g.category}` : ""}</div>
-      </div>
-      {g.favorite && <Star size={16} className="absolute right-2 top-2 fill-yellow-400 text-yellow-400" />}
-      {running && <span className="absolute left-2 top-2 rounded-md bg-ok px-2 py-0.5 text-[10px] font-bold text-black">EN COURS</span>}
-      <div className="absolute inset-0 grid place-items-center bg-black/40 opacity-0 transition group-hover:opacity-100">
-        <Play size={42} className="fill-white text-white drop-shadow-lg" />
-      </div>
-    </button>
+    <div className="group relative aspect-[2/3] transition duration-200 hover:-translate-y-1">
+      <button onClick={onOpen} title={`Ouvrir la fiche de ${g.name}`} className="relative block h-full w-full overflow-hidden rounded-2xl border border-line bg-panel2 text-left transition group-hover:border-white/30">
+        <GameArt g={g} className="h-full w-full" />
+        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-10 group-focus-within:pr-16 group-hover:pr-16">
+          <span className="block truncate text-sm font-semibold">{g.name}</span>
+          <span className="block truncate text-[11px] text-white/70">{g.platform}{g.category ? ` · ${g.category}` : ""}</span>
+        </span>
+        {g.favorite && <Star size={16} aria-label="Favori" className="absolute right-2 top-2 fill-yellow-400 text-yellow-400" />}
+        {running && <span className="absolute left-2 top-2 rounded-md bg-ok px-2 py-0.5 text-[10px] font-bold text-black">En cours</span>}
+      </button>
+      {!running && <PlayDot g={g} onPlay={onPlay} className="absolute bottom-2.5 right-2.5" />}
+    </div>
   );
 }
 
-export default function GamingHub({ openId }: { openId?: string | null }) {
+export default function GamingHub({ openId, onHome }: { openId?: string | null; onHome?: () => void }) {
   const { cfg, update } = useConfig();
   const { push } = useToast();
   const { run } = useAction();
   const [games, loading, , reload] = useLoad(() => call<Game[]>("games_list", { refresh: false }), []);
   const [extra] = useLoad(() => call<GameExtra>("games_extra"), [], 5000);
-  const [q, setQ] = useState("");
-  const [platform, setPlatform] = useState("");
-  const [onlyFav, setOnlyFav] = useState(false);
-  const [sort, setSort] = useState<"name" | "recent" | "time">("name");
+  const [q, setQ] = useRemembered("hub:q", "");
+  const [platform, setPlatform] = useRemembered("hub:platform", "");
+  const [onlyFav, setOnlyFav] = useRemembered("hub:fav", false);
+  const [sort, setSort] = useRemembered<"name" | "recent" | "time">("hub:sort", "name");
   const [sel, setSel] = useState<Game | null>(null);
-  const [tab, setTab] = useState<"library" | "perf" | "overlay">("library");
+  const [tab, setTab] = useRemembered<"library" | "perf" | "overlay">("hub:tab", "library");
   // asked by another page (home): open this game as soon as the list is there
   useEffect(() => {
     const g = openId ? games?.find((x) => x.id === openId) : null;
@@ -60,6 +49,8 @@ export default function GamingHub({ openId }: { openId?: string | null }) {
   }, [openId, games !== null]);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", exe: "", args: "", cover: "", category: "" });
+
+  useScrollMemory(sel || openId ? null : `hub:${tab}`, games !== null);
 
   const playMap = useMemo(() => new Map((extra?.playtime ?? []).map((p) => [p.game_id, p])), [extra]);
   const platforms = [...new Set((games ?? []).map((g) => g.platform))].sort();
@@ -87,7 +78,7 @@ export default function GamingHub({ openId }: { openId?: string | null }) {
       if (d.automation.rules.some((r) => r.id === id)) return;
       d.automation.rules.push({ id, name: `${g.name} : profil de jeu`, enabled: true, trigger: { kind: "game_start", game_id: g.id }, actions: [{ kind: "rgb_profile", value: "Gaming" }, { kind: "wallpaper_pause", value: "" }], restore_on_stop: true });
     });
-    push("ok", `Profil automatique créé pour ${g.name} : modifiez ses actions dans Automation Center.`);
+    push("ok", `Profil automatique créé pour ${g.name} : modifiez ses actions dans Automatisations.`);
   };
 
   const pick = async (key: "exe" | "cover") => {
@@ -103,7 +94,8 @@ export default function GamingHub({ openId }: { openId?: string | null }) {
       <GamePage
         g={live}
         running={running.has(live.id)}
-        onBack={() => setSel(null)}
+        backLabel={openId ? "Accueil" : "Mes jeux"}
+        onBack={() => (openId ? onHome?.() : setSel(null))}
         onPatch={(p) => patch(live.id, p)}
         onRule={() => createRule(live)}
         onRemoved={() => { update((d) => { d.games.manual = d.games.manual.filter((m) => m.id !== live.id); }); setSel(null); refresh(); }}
@@ -114,7 +106,7 @@ export default function GamingHub({ openId }: { openId?: string | null }) {
   return (
     <>
       <PageHeader
-        title="Gaming Hub"
+        title="Mes jeux"
         subtitle={`${games?.length ?? 0} jeux · Steam, Epic, Xbox, Ubisoft, EA, Battle.net, Riot, manuels`}
         icon={<Gamepad2 />}
         actions={
@@ -129,18 +121,18 @@ export default function GamingHub({ openId }: { openId?: string | null }) {
       {tab === "overlay" ? (
         <OverlaySettings />
       ) : tab === "perf" ? (
-        <GamePerformance onOpen={(id) => { const g = games?.find((x) => x.id === id); if (g) setSel(g); }} />
+        <GamePerformance known={new Set((games ?? []).map((g) => g.id))} onOpen={(id) => { const g = games?.find((x) => x.id === id); if (g) setSel(g); }} />
       ) : (<>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input type="text" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} className="w-64 !pl-9" />
+          <input type="text" aria-label="Rechercher un jeu" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} className="w-64 !pl-9" />
         </div>
-        <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
+        <select aria-label="Plateforme" value={platform} onChange={(e) => setPlatform(e.target.value)}>
           <option value="">Toutes les plateformes</option>
           {platforms.map((p) => <option key={p}>{p}</option>)}
         </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+        <select aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
           <option value="name">Nom</option>
           <option value="recent">Joués récemment</option>
           <option value="time">Temps de jeu</option>
@@ -152,7 +144,7 @@ export default function GamingHub({ openId }: { openId?: string | null }) {
         <Empty title={loading ? "Recherche des jeux…" : "Aucun jeu"} icon={<Gamepad2 size={32} />} />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4">
-          {list.map((g) => <Cover key={g.id} g={g} running={running.has(g.id)} onClick={() => setSel(g)} />)}
+          {list.map((g) => <Cover key={g.id} g={g} running={running.has(g.id)} onOpen={() => setSel(g)} onPlay={() => run(`play:${g.id}`, () => call<string>("game_launch", { id: g.id }))} />)}
         </div>
       )}
 

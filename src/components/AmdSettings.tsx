@@ -94,7 +94,7 @@ export function AmdLive() {
               </Row>
             );
           return (
-            <Row key={s.id} s={s} right={<Toggle checked={s.enabled} disabled={!s.supported || b} onChange={(v) => set(s.id, "enabled", v ? 1 : 0)} />}>
+            <Row key={s.id} s={s} right={<Toggle name={m.label} checked={s.enabled} disabled={!s.supported || b} onChange={(v) => set(s.id, "enabled", v ? 1 : 0)} />}>
               {s.supported && s.enabled && s.id === "anti_lag" && s.value != null && (
                 <select value={s.value} onChange={(e) => set("anti_lag", "value", Number(e.target.value))}>
                   <option value={0}>Anti-Lag</option>
@@ -150,7 +150,7 @@ export function AmdGameOverrides({ value, onChange }: { value: AmdSet[]; onChang
             right={
               <div className="flex overflow-hidden rounded-lg border border-line text-xs">
                 {[["global", `Global (${s.enabled ? "activé" : "désactivé"})`], ["on", "Activé"], ["off", "Désactivé"]].map(([k, t]) => (
-                  <button key={k} onClick={() => setState(s, k)} className={`px-2.5 py-1.5 ${mode === k ? "bg-primary/25 text-fg" : "text-muted hover:bg-white/5"}`}>{t}</button>
+                  <button key={k} aria-pressed={mode === k} onClick={() => setState(s, k)} className={`px-2.5 py-1.5 ${mode === k ? "bg-primary/25 text-fg" : "text-muted hover:bg-white/5"}`}>{t}</button>
                 ))}
               </div>
             }

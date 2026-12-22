@@ -32,7 +32,7 @@ export default function AmdCenter() {
   return (
     <>
       <PageHeader
-        title="AMD Center"
+        title="Carte AMD"
         subtitle={st ? `${st.gpu} · RDNA ${st.rdna_gen || "?"}` : "Radeon"}
         icon={<Zap />}
         actions={<Button kind="primary" icon={<ExternalLink size={15} />} disabled={!st?.adrenalin_installed} onClick={() => run("adr", () => call("amd_open_adrenalin"), () => "AMD Software ouvert")}>Ouvrir AMD Software</Button>}
@@ -74,7 +74,7 @@ export default function AmdCenter() {
 
         <Card className="col-span-12" title="Réglages graphiques AMD" icon={<SlidersHorizontal size={16} />}>
           <AmdLive />
-          <p className="mt-2 text-xs text-muted">Réglages différents pour un jeu précis : Gaming Hub &gt; cliquez sur le jeu &gt; « Réglages AMD pour ce jeu » (appliqués au lancement, les vôtres reviennent à la fermeture).</p>
+          <p className="mt-2 text-xs text-muted">Réglages différents pour un jeu précis : Mes jeux &gt; cliquez sur le jeu &gt; « Réglages AMD pour ce jeu » (appliqués au lancement, les vôtres reviennent à la fermeture).</p>
         </Card>
 
         <Card className="col-span-12 xl:col-span-7" title="Profils AMD" icon={<Save size={16} />} actions={<Button small icon={<Plus size={13} />} onClick={() => setEditing({ name: "Nouveau profil", power_plan: "", game_mode: true, high_perf_gpu: true, adrenalin_notes: [] })}>Nouveau</Button>}>

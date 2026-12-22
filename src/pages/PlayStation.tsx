@@ -227,7 +227,7 @@ export default function PlayStation() {
   const amd = useGpuVendor() === "amd";
   return (
     <>
-      <PageHeader title="PlayStation Center" subtitle={amd ? "PS5, PS Remote Play et Remote Play AMD Optimizer" : "PS5 et PS Remote Play"} icon={<Gamepad />} />
+      <PageHeader title="PlayStation" subtitle={amd ? "PS5, PS Remote Play et Remote Play AMD Optimizer" : "PS5 et PS Remote Play"} icon={<Gamepad />} />
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: "console", label: "Console" }, { id: "remote", label: "Remote Play" }, ...(amd ? [{ id: "optimizer" as Tab, label: "AMD Optimizer" }] : [])]} />
       {tab === "console" && <ConsoleTab />}
       {tab === "remote" && <RemoteTab />}

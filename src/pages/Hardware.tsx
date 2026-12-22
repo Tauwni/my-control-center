@@ -26,13 +26,13 @@ export default function Hardware() {
     return [...m.entries()];
   }, [snap, filter]);
 
-  if (!snap) return <PageHeader title="Hardware Center" subtitle="Lecture des capteurs…" icon={<Cpu />} />;
+  if (!snap) return <PageHeader title="Matériel" subtitle="Lecture des capteurs…" icon={<Cpu />} />;
   const storageSensors = snap.sensors.filter((s) => s.hw_kind === "storage" && (s.group === "Temperatures" || s.group === "Levels"));
   const data = recent as unknown as Record<string, unknown>[];
 
   return (
     <>
-      <PageHeader title="Hardware Center" subtitle="Surveillance matérielle en temps réel" icon={<Cpu />} />
+      <PageHeader title="Matériel" subtitle="Surveillance matérielle en temps réel" icon={<Cpu />} />
 
       <Card className="mb-[var(--gap)]" title="Santé du PC" icon={<HeartPulse size={16} />}
         actions={<span className={`text-xs ${snap.lhm_ok ? "text-ok" : "text-warn"}`}>{snap.lhm_ok ? `Capteurs connectés (${snap.sensors.length})` : "Capteurs détaillés non connectés"}</span>}>

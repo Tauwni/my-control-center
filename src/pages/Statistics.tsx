@@ -55,7 +55,7 @@ export default function Statistics() {
   return (
     <>
       <PageHeader
-        title="Statistics Center"
+        title="Statistiques"
         subtitle={`Échantillon toutes les ${cfg?.stats.sample_interval_s ?? "?"} s · conservation ${cfg?.stats.retention_days ?? "?"} jours (SQLite)`}
         icon={<BarChart3 />}
         actions={<Button icon={<Download size={15} />} busy={busy === "csv"} onClick={exportCsv}>Exporter en CSV</Button>}

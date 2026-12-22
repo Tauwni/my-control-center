@@ -45,7 +45,7 @@ export default function Cooling() {
   return (
     <>
       <PageHeader
-        title="Cooling Center"
+        title="Ventilation"
         subtitle="Ventilation pilotée par FanControl, lue par LibreHardwareMonitor"
         icon={<Fan />}
         actions={
@@ -161,7 +161,7 @@ export default function Cooling() {
 
         <Card className="col-span-12" title="Vitesses et températures en direct" icon={<Fan size={16} />}>
           {!snap?.lhm_ok ? (
-            <p className="text-sm text-muted">Démarrez LibreHardwareMonitor (page Hardware) pour lire les RPM et les températures.</p>
+            <p className="text-sm text-muted">Démarrez LibreHardwareMonitor (page Matériel) pour lire les RPM et les températures.</p>
           ) : (
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
               {snap.fans.map((f) => (

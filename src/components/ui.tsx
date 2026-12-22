@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, CircleDashed, FlaskConical, Info, Loader2, XCircle } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { NA } from "../lib/format";
@@ -57,11 +58,14 @@ export function Button({ children, onClick, kind = "soft", busy, disabled, title
   );
 }
 
-export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; disabled?: boolean }) {
+export function Toggle({ checked, onChange, label, name, disabled }: { checked: boolean; name?: string; onChange: (v: boolean) => void; label?: ReactNode; disabled?: boolean }) {
   return (
     <label className={`flex items-center gap-3 ${disabled ? "opacity-40" : "cursor-pointer"}`}>
       <button
         type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={name}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition ${checked ? "bg-primary" : "bg-white/15"}`}
@@ -82,7 +86,7 @@ export function Slider({ value, onChange, min = 0, max = 100, step = 1, label, u
           <span className="text-fg">{value}{unit}</span>
         </div>
       )}
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   );
 }
@@ -244,12 +248,40 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   return (
     <div className="mb-4 inline-flex gap-1 rounded-xl border border-line bg-panel p-1">
       {tabs.map((t) => (
-        <button key={t.id} onClick={() => onChange(t.id)} className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm transition ${value === t.id ? "bg-primary/20 text-fg" : "text-muted hover:text-fg"}`}>
+        <button key={t.id} aria-pressed={value === t.id} onClick={() => onChange(t.id)} className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm transition ${value === t.id ? "bg-primary/20 text-fg" : "text-muted hover:text-fg"}`}>
           {t.icon}
           {t.label}
         </button>
       ))}
     </div>
+  );
+}
+
+/** Window above the page: Escape closes it, Tab stays inside, focus goes back where it was. */
+function Dialog({ label, width, onClose, children }: { label: string; width: number; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const items = () => [...(box.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]") ?? [])];
+    if (!box.current?.contains(document.activeElement)) (items()[0] ?? box.current)?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); close.current(); }
+      if (e.key !== "Tab") return;
+      const l = items();
+      if (!l.length) return e.preventDefault();
+      const i = l.indexOf(document.activeElement as HTMLElement);
+      if (e.shiftKey ? i <= 0 : i === l.length - 1 || i < 0) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
+    };
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("keydown", key); before?.focus(); };
+  }, []);
+  return createPortal(
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm" onClick={(e) => { e.stopPropagation(); onClose(); }}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className="card max-h-[85vh] max-w-[92vw] overflow-auto p-6 fade-in" style={{ width }} onClick={(e) => e.stopPropagation()}>{children}</div>
+    </div>,
+    document.body,
   );
 }
 
@@ -259,15 +291,13 @@ export function Confirm({ text, onConfirm, children, kind = "danger" }: { text: 
     <>
       {children(() => setOpen(true))}
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)}>
-          <div className="card w-[420px] p-6 fade-in" onClick={(e) => e.stopPropagation()}>
+        <Dialog label="Confirmation" width={420} onClose={() => setOpen(false)}>
             <p className="mb-5 text-sm">{text}</p>
             <div className="flex justify-end gap-2">
               <Button kind="ghost" onClick={() => setOpen(false)}>Annuler</Button>
               <Button kind={kind} onClick={() => { setOpen(false); onConfirm(); }}>Confirmer</Button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </>
   );
@@ -276,12 +306,10 @@ export function Confirm({ text, onConfirm, children, kind = "danger" }: { text: 
 export function Modal({ open, onClose, title, children, width = 560 }: { open: boolean; onClose: () => void; title: string; children: ReactNode; width?: number }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
-      <div className="card max-h-[85vh] overflow-auto p-6 fade-in" style={{ width }} onClick={(e) => e.stopPropagation()}>
+    <Dialog label={title} width={width} onClose={onClose}>
         <h3 className="mb-4 font-display text-lg font-semibold">{title}</h3>
         {children}
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

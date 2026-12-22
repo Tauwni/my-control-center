@@ -68,7 +68,6 @@ input[type="text"], input[type="number"], select, textarea {
   border: 1px solid var(--border);
   border-radius: 0.6rem;
   padding: 0.45rem 0.7rem;
-  outline: none;
   user-select: text;
 }
 input[type="text"]:focus, input[type="number"]:focus, select:focus, textarea:focus {
@@ -98,6 +97,10 @@ input[type="color"] {
 
 .pulse-dot { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+
+/* keyboard focus: visible everywhere, whatever the main colour; not shown on mouse clicks */
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+[role="dialog"]:focus-visible { outline: none; }
 
 .selectable { user-select: text; }
 @keyframes mcc-rgb { from { background-position: 0% 0; } to { background-position: 200% 0; } }

@@ -176,7 +176,7 @@ export default function RgbStudio() {
   return (
     <>
       <PageHeader
-        title="RGB Studio"
+        title="Éclairage RGB"
         subtitle={ok ? `${st!.devices.length} appareils pilotés via OpenRGB` : "Éclairage de vos appareils"}
         icon={<Palette />}
         actions={

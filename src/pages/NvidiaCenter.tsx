@@ -15,7 +15,7 @@ export default function NvidiaCenter() {
   return (
     <>
       <PageHeader
-        title="NVIDIA Center"
+        title="Carte NVIDIA"
         subtitle={st?.name || g?.name || "GeForce"}
         icon={<Zap />}
         actions={<Button kind="primary" icon={<ExternalLink size={15} />} onClick={() => run("nv", () => call("nv_open_app"), () => (st?.nvidia_app ? "NVIDIA App ouvert" : "Page de téléchargement de NVIDIA App ouverte"))}>{st?.nvidia_app ? "Ouvrir NVIDIA App" : "Installer NVIDIA App"}</Button>}
@@ -39,7 +39,7 @@ export default function NvidiaCenter() {
           <div className="space-y-3 text-sm text-muted">
             <p>Les réglages du pilote (DLSS, Reflex, limiteur d'images, G-SYNC, filtres) se règlent dans <b className="text-fg">NVIDIA App</b>, globalement ou jeu par jeu.</p>
             <p>MY CONTROL CENTER lit les capteurs de la carte via la bibliothèque officielle de NVIDIA, sans jamais modifier fréquences, ventilateurs ou limite de puissance.</p>
-            <p>Les analyses de crash de chaque jeu (Gaming Hub) donnent des conseils adaptés aux cartes NVIDIA.</p>
+            <p>Les analyses de crash de chaque jeu (Mes jeux) donnent des conseils adaptés aux cartes NVIDIA.</p>
           </div>
         </Card>
       </div>

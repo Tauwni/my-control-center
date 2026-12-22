@@ -261,7 +261,7 @@ pub fn analyse(crashes: Vec<CrashInfo>, m: &Measured, amd_now: &[crate::adlx::Se
         }
     }
     if let Some(t) = m.max_hotspot.filter(|t| *t >= 100.0) {
-        sug.push(Suggestion { title: "Mieux refroidir la carte graphique".into(), why: format!("Le point chaud du GPU est monté à {t:.0} °C : une courbe de ventilateur plus forte (Cooling) ou un boîtier mieux ventilé aidera."), action: "info".into(), ..Default::default() });
+        sug.push(Suggestion { title: "Mieux refroidir la carte graphique".into(), why: format!("Le point chaud du GPU est monté à {t:.0} °C : une courbe de ventilateur plus forte (page Ventilation) ou un boîtier mieux ventilé aidera."), action: "info".into(), ..Default::default() });
     } else if let Some(t) = m.max_gpu_temp.filter(|t| *t >= 85.0) {
         sug.push(Suggestion { title: "Mieux refroidir la carte graphique".into(), why: format!("La carte a atteint {t:.0} °C pendant la partie."), action: "info".into(), ..Default::default() });
     }

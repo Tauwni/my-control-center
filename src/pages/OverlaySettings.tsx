@@ -83,7 +83,7 @@ export default function OverlaySettings() {
         Fenêtres Windows natives dessinées par MY CONTROL CENTER : rien n'est injecté dans les jeux (aucun risque avec les anti-triche), les clics passent à travers, mémoire utilisée quasi nulle (quelques centaines de Ko). Visible dans les jeux en <b className="text-fg">plein écran fenêtré / sans bordure</b> ; un jeu en plein écran exclusif le cache, comme tous les overlays externes. Raccourcis : <b className="text-fg">Ctrl+Maj+F10</b> affiche / masque les statistiques, <b className="text-fg">Ctrl+Maj+F11</b> le clavier.
       </div>
 
-      <Card title="Overlay de statistiques" icon={<Monitor size={16} />} actions={<Toggle checked={o.enabled} onChange={(v) => setO((x) => { x.enabled = v; }, true)} />}>
+      <Card title="Overlay de statistiques" icon={<Monitor size={16} />} actions={<Toggle name="Overlay de statistiques" checked={o.enabled} onChange={(v) => setO((x) => { x.enabled = v; }, true)} />}>
         <Gallery
           current={o.theme}
           items={STATS_THEMES.map((t) => ({ id: t.id, label: t.label, hint: t.hint, preview: <StatsPreview c={{ ...o, ...t.set }} /> }))}
@@ -183,7 +183,7 @@ export default function OverlaySettings() {
         </Advanced>
       </Card>
 
-      <Card title="Overlay clavier / souris" icon={<Keyboard size={16} />} actions={<Toggle checked={io.enabled} onChange={(v) => setI((x) => { x.enabled = v; }, true)} />}>
+      <Card title="Overlay clavier / souris" icon={<Keyboard size={16} />} actions={<Toggle name="Overlay clavier / souris" checked={io.enabled} onChange={(v) => setI((x) => { x.enabled = v; }, true)} />}>
         <p className="mb-4 text-xs text-muted">Pour les streams et tutos : les touches s'allument quand vous appuyez. Les touches sont seulement lues pour l'affichage : rien n'est enregistré ni envoyé.</p>
         <Gallery
           current={io.theme}

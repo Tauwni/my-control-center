@@ -25,10 +25,11 @@ function describe(sets: AmdSet[]) {
     .join(", ");
 }
 
-export default function GamePage({ g, running, onBack, onPatch, onRule, onRemoved }: {
+export default function GamePage({ g, running, onBack, backLabel = "Mes jeux", onPatch, onRule, onRemoved }: {
   g: Game;
   running: boolean;
   onBack: () => void;
+  backLabel?: string;
   onPatch: (p: { favorite?: boolean; category?: string; hidden?: boolean }) => void;
   onRule: () => void;
   onRemoved: () => void;
@@ -77,7 +78,7 @@ export default function GamePage({ g, running, onBack, onPatch, onRule, onRemove
             {cover ? <img src={cover} className={`aspect-[2/3] w-full ${g.platform === "Xbox" ? "object-contain p-6" : "object-cover"}`} draggable={false} /> : g.icon ? <img src={imgSrc(g.icon)} className="aspect-[2/3] w-full object-contain p-6" /> : <div className="aspect-[2/3] bg-panel2" />}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
-            <button onClick={onBack} className="mb-3 flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg"><ArrowLeft size={15} />Bibliothèque</button>
+            <button onClick={onBack} className="mb-3 flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg"><ArrowLeft size={15} />{backLabel}</button>
             <h1 className="font-display text-3xl font-bold">{g.name}</h1>
             <div className="mt-2 flex flex-wrap gap-2">
               <StatusBadge status="ok">{g.platform}</StatusBadge>

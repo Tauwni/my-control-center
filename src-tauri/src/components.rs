@@ -61,7 +61,7 @@ pub fn find(id: &str) -> Option<PathBuf> {
 const LIST: &[(&str, &str, &str, &str)] = &[
     ("lhm", "LibreHardwareMonitor", "Températures, ventilateurs et consommation (page Hardware, alertes).", "LibreHardwareMonitor.LibreHardwareMonitor"),
     ("openrgb", "OpenRGB", "Pilote l'éclairage RGB de la RAM, carte mère, carte graphique et périphériques.", "OpenRGB.OpenRGB"),
-    ("fancontrol", "FanControl", "Courbes de ventilateurs (page Cooling).", "Rem0o.FanControl"),
+    ("fancontrol", "FanControl", "Courbes de ventilateurs (page Ventilation).", "Rem0o.FanControl"),
     ("remoteplay", "PS Remote Play", "Jouer à la PS5 sur le PC (page PlayStation).", "PlayStation.PSRemotePlay"),
 ];
 

@@ -8,8 +8,10 @@ use std::os::windows::io::AsRawHandle;
 use std::time::{Duration, Instant};
 
 /// Discord application of MY CONTROL CENTER, shared by every installed copy: nobody has anything to set up.
-/// An application ID is public (it is not the token nor the client secret). Empty until the application exists.
-pub const APP_ID: &str = "";
+/// An application ID is public (it is not the token nor the client secret).
+pub const APP_ID: &str = "1585034923012788297";
+/// Opened by a click on the text or on the button of the profile card.
+const PAGE: &str = "https://github.com/Tauwni/my-control-center";
 
 const HANDSHAKE: u32 = 0;
 const FRAME: u32 = 1;
@@ -24,6 +26,8 @@ pub struct Wanted {
     pub app_id: String,
     /// None = nothing shown: a game is running, Discord shows it by itself
     pub text: Option<String>,
+    /// label of the button to the GitHub page (32 characters at most)
+    pub button: String,
 }
 
 /// Application IDs are 17 to 20 digits.
@@ -115,9 +119,10 @@ fn session(mut p: Pipe, id: &str, wanted: &impl Fn() -> Option<Wanted>, status: 
         let Some(w) = wanted() else { return End::Retry };
         let off = w.app_id != id;
         let text = if off { None } else { w.text };
+        let button = w.button;
         if ready && shown.as_ref() != Some(&text) {
             nonce += 1;
-            let activity = text.as_ref().map(|t| json!({"details": t}));
+            let activity = text.as_ref().map(|t| json!({"details": t, "details_url": PAGE, "buttons": [{"label": button, "url": PAGE}]}));
             let m = json!({"cmd": "SET_ACTIVITY", "nonce": nonce.to_string(), "args": {"pid": std::process::id(), "activity": activity}});
             if p.send(FRAME, &m).is_err() {
                 return End::Retry;
@@ -201,7 +206,7 @@ mod tests {
     #[test]
     fn shows_clears_during_a_game_and_shows_again() {
         let (prefix, rx) = fake("full", (FRAME, json!({"cmd": "DISPATCH", "evt": "READY"})), 5);
-        let want = Arc::new(Mutex::new(Wanted { app_id: ID.into(), text: Some("Sur le launcher".into()) }));
+        let want = Arc::new(Mutex::new(Wanted { app_id: ID.into(), text: Some("Sur le launcher".into()), button: "Voir sur GitHub".into() }));
         let w2 = want.clone();
         let t = std::thread::spawn(move || session(Pipe::open(&prefix).unwrap(), ID, &|| Some(w2.lock().unwrap().clone()), &|_| {}, Duration::from_millis(5)));
         let get = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -209,6 +214,8 @@ mod tests {
         assert_eq!(get(), json!({"x": 1}), "ping answered");
         let shown = get();
         assert_eq!((&shown["cmd"], &shown["args"]["activity"]["details"]), (&json!("SET_ACTIVITY"), &json!("Sur le launcher")));
+        assert_eq!(shown["args"]["activity"]["details_url"], PAGE);
+        assert_eq!(shown["args"]["activity"]["buttons"], json!([{"label": "Voir sur GitHub", "url": PAGE}]));
         want.lock().unwrap().text = None;
         assert!(get()["args"]["activity"].is_null());
         want.lock().unwrap().text = Some("Sur le launcher".into());
@@ -220,7 +227,7 @@ mod tests {
     #[test]
     fn unknown_application() {
         let (prefix, _rx) = fake("bad", (CLOSE, json!({"code": 4000, "message": "Invalid Client ID"})), 1);
-        let r = session(Pipe::open(&prefix).unwrap(), ID, &|| Some(Wanted { app_id: ID.into(), text: None }), &|_| {}, Duration::from_millis(5));
+        let r = session(Pipe::open(&prefix).unwrap(), ID, &|| Some(Wanted { app_id: ID.into(), text: None, button: String::new() }), &|_| {}, Duration::from_millis(5));
         assert!(matches!(r, End::Refused(m) if m == "Invalid Client ID"));
     }
 

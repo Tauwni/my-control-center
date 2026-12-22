@@ -110,7 +110,7 @@ Votre configuration et vos statistiques sont conservées.
 - **Avant / après** : compare vos parties avant et après un changement de réglages.
 - **Analyse des crashs** : lit le journal de Windows et propose des solutions.
 - **Overlay** : FPS, températures, charge, watts, plus un affichage clavier et souris.
-- **Discord** : votre profil indique que vous êtes sur le launcher, dans votre langue. Le texte s'efface quand un jeu démarre.
+- **Discord** : votre profil indique que vous êtes sur le launcher, dans votre langue, avec un lien vers cette page. Rien à configurer. Le texte s'efface quand un jeu démarre.
 - **Steam** : sa fenêtre peut se fermer dès que le jeu est lancé.
 - **PlayStation** : état de la PS5 sur le réseau et lancement de PS Remote Play.
 

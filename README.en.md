@@ -42,7 +42,7 @@ Every picture comes from the real app.
 - **Power usage**: per day, month and game. Measured and estimated values are always kept apart.
 - **PC**: temperatures explained in plain words, disk analysis, fans, Windows settings.
 - **Ambience**: RGB through OpenRGB, Wallpaper Engine, automations when a game starts.
-- **Discord**: your profile shows you are in the launcher, in your language.
+- **Discord**: your profile shows you are in the launcher, in your language, with a link to this page. Nothing to set up.
 - **Languages**: English, French, German, Spanish.
 
 ## Install

@@ -1094,7 +1094,8 @@
 "MY CONTROL CENTER est passé à la version {0}.": "MY CONTROL CENTER se ha actualizado a la versión {0}.",
 "Version {0} prête : redémarrage dans {1} s.": "Versión {0} lista: reinicio en {1} s.",
 "Installer les mises à jour automatiquement (jamais pendant un jeu)": "Instalar las actualizaciones automáticamente (nunca durante un juego)",
-"1 an": "1 año"
+"1 an": "1 año",
+"Dès qu'un jeu démarre, l'affichage est effacé pour que Discord montre le jeu. Il revient quand le jeu se ferme. Un clic dessus ouvre la page GitHub de l'application.": "En cuanto se inicia un juego, se borra para que Discord muestre el juego. Vuelve al cerrarlo. Al hacer clic se abre la página de GitHub de la aplicación."
 },
 "rust": {
 "valeur refusée": "valor rechazado",

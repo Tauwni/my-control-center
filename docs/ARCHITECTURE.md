@@ -78,7 +78,7 @@ Le texte français est la clé : une traduction absente reste lisible. La langue
 
 ## Discord
 
-`discord::APP_ID` est l'identifiant public de l'application Discord, commun à toutes les copies. Vide, la page Paramètres propose à l'utilisateur d'entrer le sien. Le pipe peut être remplacé par `MCC_DISCORD_PIPE` pour les tests.
+`discord::APP_ID` est l'identifiant public de l'application Discord, commun à toutes les copies. Le texte (`details_url`) et un bouton ouvrent la page GitHub. Vide, la page Paramètres propose à l'utilisateur d'entrer le sien. Le pipe peut être remplacé par `MCC_DISCORD_PIPE` pour les tests.
 
 ## Tests
 

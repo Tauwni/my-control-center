@@ -2114,7 +2114,7 @@ pub fn run() {
                     let app_id = if !on { String::new() } else if own.is_empty() { discord::APP_ID.to_string() } else { own.to_string() };
                     drop(c);
                     let playing = !s2.running_games.lock().unwrap().is_empty();
-                    Some(discord::Wanted { app_id, text: (!playing).then(|| lang::pick(["Sur le launcher", "In the launcher", "Im Launcher", "En el launcher"]).to_string()) })
+                    Some(discord::Wanted { app_id, text: (!playing).then(|| lang::pick(["Sur le launcher", "In the launcher", "Im Launcher", "En el launcher"]).to_string()), button: lang::pick(["Voir sur GitHub", "View on GitHub", "Auf GitHub ansehen", "Ver en GitHub"]).to_string() })
                 };
                 discord::run(wanted, |s| {
                     let mut now = s2.discord.lock().unwrap();

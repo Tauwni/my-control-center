@@ -28,7 +28,7 @@ export function LauncherSettings() {
       <Card title={t("Discord")}>
         <div className="space-y-4">
           <Toggle checked={cfg.discord.enabled} onChange={(v) => update((d) => { d.discord.enabled = v; })} label={t("Afficher « Sur le launcher » sur mon profil quand je ne joue pas")} />
-          <p className="text-xs text-muted">{t("Dès qu'un jeu démarre, l'affichage est effacé pour que Discord montre le jeu. Il revient quand le jeu se ferme.")}</p>
+          <p className="text-xs text-muted">{t("Dès qu'un jeu démarre, l'affichage est effacé pour que Discord montre le jeu. Il revient quand le jeu se ferme. Un clic dessus ouvre la page GitHub de l'application.")}</p>
           {builtin ? (
             <>
               <p className="text-xs text-muted">{t("Intégré à l'application : rien à configurer. Le texte s'affiche dans la langue de l'application.")}</p>

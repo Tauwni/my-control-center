@@ -235,10 +235,12 @@ pub struct General {
     pub minimize_to_tray: bool,
     /// First-run component setup shown and closed by the user.
     pub setup_done: bool,
+    /// "auto" (language of Windows), "fr", "en", "de" or "es"
+    pub language: String,
 }
 impl Default for General {
     fn default() -> Self {
-        Self { simulation_mode: false, start_with_windows: false, minimize_to_tray: false, setup_done: false }
+        Self { simulation_mode: false, start_with_windows: false, minimize_to_tray: false, setup_done: false, language: "auto".into() }
     }
 }
 
@@ -665,7 +667,7 @@ impl Default for NotificationsCfg {
 #[serde(default)]
 pub struct DiscordCfg {
     pub enabled: bool,
-    /// application ID of the Discord developer portal (public, not a secret)
+    /// application ID of the Discord developer portal (public, not a secret). Empty = the one built into the app
     pub app_id: String,
 }
 impl Default for DiscordCfg {

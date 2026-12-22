@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, CircleDashed, FlaskConical, Info, Loader2, TriangleAlert, XCircle } from "lucide-react";
 import { NA } from "../lib/format";
+import { t } from "../lib/i18n";
 
 export function Card({ title, icon, actions, children, className = "", pad = true }: { title?: ReactNode; icon?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (
@@ -103,12 +104,12 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 export type Avail = "ok" | "partial" | "missing" | "error" | "experimental" | "off";
 export function StatusBadge({ status, children }: { status: Avail; children?: ReactNode }) {
   const map: Record<Avail, [string, ReactNode, string]> = {
-    ok: ["bg-ok/15 text-green-300 border-ok/30", <CheckCircle2 size={13} />, "Disponible"],
-    partial: ["bg-warn/15 text-amber-300 border-warn/30", <AlertTriangle size={13} />, "Partiel"],
-    missing: ["bg-white/5 text-muted border-line", <CircleDashed size={13} />, "Indisponible"],
-    error: ["bg-bad/15 text-badtext border-bad/30", <XCircle size={13} />, "Erreur"],
-    experimental: ["bg-secondary/15 text-violet-300 border-secondary/30", <FlaskConical size={13} />, "Expérimental"],
-    off: ["bg-white/5 text-muted border-line", <CircleDashed size={13} />, "Arrêté"],
+    ok: ["bg-ok/15 text-green-300 border-ok/30", <CheckCircle2 size={13} />, t("Disponible")],
+    partial: ["bg-warn/15 text-amber-300 border-warn/30", <AlertTriangle size={13} />, t("Partiel")],
+    missing: ["bg-white/5 text-muted border-line", <CircleDashed size={13} />, t("Indisponible")],
+    error: ["bg-bad/15 text-badtext border-bad/30", <XCircle size={13} />, t("Erreur")],
+    experimental: ["bg-secondary/15 text-violet-300 border-secondary/30", <FlaskConical size={13} />, t("Expérimental")],
+    off: ["bg-white/5 text-muted border-line", <CircleDashed size={13} />, t("Arrêté")],
   };
   const [cls, icon, text] = map[status];
   return (
@@ -173,7 +174,7 @@ export function Stat({ label, value, sub, accent }: { label: string; value: Reac
   return (
     <div className="rounded-xl border border-line bg-panel2/60 px-4 py-3">
       <div className="text-[11px] font-medium uppercase tracking-wider text-muted">{label}</div>
-      <div className="mt-1 font-display text-lg font-semibold tabular-nums" style={accent ? { color: accent } : undefined}>{value}{(accent === "var(--danger)" || accent === "var(--warn)") && <TriangleAlert size={15} className="ml-2 inline -translate-y-px" aria-label={accent === "var(--danger)" ? "Trop élevé" : "Élevé"} />}</div>
+      <div className="mt-1 font-display text-lg font-semibold tabular-nums" style={accent ? { color: accent } : undefined}>{value}{(accent === "var(--danger)" || accent === "var(--warn)") && <TriangleAlert size={15} className="ml-2 inline -translate-y-px" aria-label={accent === "var(--danger)" ? t("Trop élevé") : t("Élevé")} />}</div>
       {sub && <div className="text-xs text-muted">{sub}</div>}
     </div>
   );
@@ -235,11 +236,11 @@ export function Confirm({ text, onConfirm, children, kind = "danger" }: { text: 
     <>
       {children(() => setOpen(true))}
       {open && (
-        <Dialog label="Confirmation" width={420} onClose={() => setOpen(false)}>
-            <div className="mb-5 flex gap-3 text-sm">{kind === "danger" && <TriangleAlert size={20} className="mt-0.5 shrink-0 text-bad" aria-label="Attention" />}<p>{text}</p></div>
+        <Dialog label={t("Confirmation")} width={420} onClose={() => setOpen(false)}>
+            <div className="mb-5 flex gap-3 text-sm">{kind === "danger" && <TriangleAlert size={20} className="mt-0.5 shrink-0 text-bad" aria-label={t("Attention")} />}<p>{text}</p></div>
             <div className="flex justify-end gap-2">
-              <Button kind="ghost" onClick={() => setOpen(false)}>Annuler</Button>
-              <Button kind={kind} onClick={() => { setOpen(false); onConfirm(); }}>Confirmer</Button>
+              <Button kind="ghost" onClick={() => setOpen(false)}>{t("Annuler")}</Button>
+              <Button kind={kind} onClick={() => { setOpen(false); onConfirm(); }}>{t("Confirmer")}</Button>
             </div>
         </Dialog>
       )}

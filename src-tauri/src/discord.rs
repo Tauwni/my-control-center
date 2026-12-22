@@ -7,6 +7,10 @@ use std::io::{Read, Write};
 use std::os::windows::io::AsRawHandle;
 use std::time::{Duration, Instant};
 
+/// Discord application of MY CONTROL CENTER, shared by every installed copy: nobody has anything to set up.
+/// An application ID is public (it is not the token nor the client secret). Empty until the application exists.
+pub const APP_ID: &str = "";
+
 const HANDSHAKE: u32 = 0;
 const FRAME: u32 = 1;
 const CLOSE: u32 = 2;

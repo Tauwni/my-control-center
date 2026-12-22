@@ -287,7 +287,7 @@ unsafe fn tick() {
 
     // keyboard / mouse: poll every tick, redraw only on change
     if show_input {
-        let key = format!("{}|{}|{}|{}", icfg.layout, icfg.iso, icfg.show_keyboard, icfg.show_mouse);
+        let key = format!("{}|{}|{}|{}|{}", crate::lang::code(), icfg.layout, icfg.iso, icfg.show_keyboard, icfg.show_mouse);
         let rebuild = V.with(|v| v.borrow().caps_key != key);
         if rebuild {
             let (caps, w, h) = if icfg.show_keyboard { build_keyboard(&icfg.layout, icfg.iso) } else { (vec![], 0.0, 0.0) };
@@ -425,7 +425,7 @@ fn build_lines(st: &AppState, c: &OverlayCfg, fps: Option<i32>, amd: bool) -> Ve
     let mut out = vec![];
     for it in &c.items {
         let (label, value, alert) = match it.as_str() {
-            "fps" => ("FPS", fps.map(|f| f.to_string()).unwrap_or_else(|| if amd { "—".into() } else { "n/d".into() }), 0),
+            "fps" => ("FPS", fps.map(|f| f.to_string()).unwrap_or_else(|| if amd { "—".into() } else { crate::lang::pick(["n/d", "n/a", "n/v", "n/d"]).into() }), 0),
             "frametime" => ("FPS", fps.map(|f| format!("{:.1} ms", 1000.0 / f as f64)).unwrap_or_else(|| "—".into()), 0),
             "gpu_load" => ("GPU", pct(s.gpu.load), 0),
             "gpu_temp" => ("GPU", deg(s.gpu.temp), lvl(s.gpu.temp, 80.0, 88.0)),
@@ -435,8 +435,8 @@ fn build_lines(st: &AppState, c: &OverlayCfg, fps: Option<i32>, amd: bool) -> Ve
             "vram" => (
                 "VRAM",
                 match (s.gpu.vram_used_mb, s.gpu.vram_total_mb) {
-                    (Some(u), Some(t)) if t > 0.0 => format!("{:.1}/{:.0} Go", u / 1024.0, t / 1024.0),
-                    (Some(u), _) => format!("{:.1} Go", u / 1024.0),
+                    (Some(u), Some(t)) if t > 0.0 => format!("{:.1}/{:.0} {}", u / 1024.0, t / 1024.0, crate::lang::pick(["Go", "GB", "GB", "GB"])),
+                    (Some(u), _) => format!("{:.1} {}", u / 1024.0, crate::lang::pick(["Go", "GB", "GB", "GB"])),
                     _ => "—".into(),
                 },
                 match (s.gpu.vram_used_mb, s.gpu.vram_total_mb) {
@@ -447,7 +447,7 @@ fn build_lines(st: &AppState, c: &OverlayCfg, fps: Option<i32>, amd: bool) -> Ve
             "cpu_load" => ("CPU", format!("{:.0} %", s.cpu.load), 0),
             "cpu_temp" => ("CPU", deg(s.cpu.temp), lvl(s.cpu.temp, 85.0, 95.0)),
             "ram" => ("RAM", format!("{:.0} %", s.ram.percent), lvl(Some(s.ram.percent), 85.0, 95.0)),
-            "time" => ("Heure", chrono::Local::now().format("%H:%M").to_string(), 0),
+            "time" => (crate::lang::pick(["Heure", "Time", "Zeit", "Hora"]), chrono::Local::now().format("%H:%M").to_string(), 0),
             _ => continue,
         };
         let alert = if c.alert_colors { alert } else { 0 };
@@ -759,7 +759,7 @@ impl Builder {
         }
     }
     fn tall(&mut self, x: f32, y: f32, w: f32, vk: VIRTUAL_KEY, label: &str) {
-        self.caps.push(Cap { x, y, w, h: 2.0, label: label.into(), vk: vk.0, down: false, up_at: None });
+        self.caps.push(Cap { x, y, w, h: 2.0, label: crate::lang::key(label).into(), vk: vk.0, down: false, up_at: None });
     }
 }
 

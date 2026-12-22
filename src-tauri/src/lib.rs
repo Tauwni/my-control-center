@@ -16,7 +16,8 @@ pub mod cooling;
 pub mod games;
 pub mod gfx;
 pub mod instance;
-pub mod logger;
+pub mod lang;
+mod logger;
 pub mod openrgb;
 pub mod overlay;
 pub mod playstation;
@@ -716,6 +717,7 @@ async fn save_config(st: Shared<'_>, mut cfg: AppConfig) -> Result<(), String> {
         cur.general.start_with_windows
     };
     config::save(&cfg)?;
+    lang::set(&cfg.general.language);
     st.rgb.set_endpoint(&cfg.rgb.host, cfg.rgb.port);
     if old_autostart != cfg.general.start_with_windows && simulated(&st, "démarrage avec Windows").is_none() {
         winmgr::set_self_autostart(cfg.general.start_with_windows)?;
@@ -740,6 +742,7 @@ async fn import_config(st: Shared<'_>, path: String) -> Result<AppConfig, String
     let s = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     let c: AppConfig = serde_json::from_str(&s).map_err(|e| format!("Fichier invalide : {e}"))?;
     config::save(&c)?;
+    lang::set(&c.general.language);
     *st.cfg.lock().unwrap() = c.clone();
     logger::info("config", format!("Configuration importée depuis {path}"));
     Ok(c)
@@ -751,6 +754,7 @@ async fn reset_config(st: Shared<'_>) -> Result<AppConfig, String> {
     let _ = std::fs::copy(config::config_path(), backup);
     let c = AppConfig::default();
     config::save(&c)?;
+    lang::set(&c.general.language);
     *st.cfg.lock().unwrap() = c.clone();
     Ok(c)
 }
@@ -1230,6 +1234,18 @@ async fn game_launch(st: Shared<'_>, id: String) -> Result<String, String> {
         Ok(if g.direct_launch { "Programme du jeu démarré".to_string() } else { format!("Demande envoyée à {}", g.platform) })
     })
     .await
+}
+
+/// Whether the app carries its own Discord application (then nobody has an ID to enter).
+#[tauri::command]
+fn discord_builtin() -> bool {
+    discord::valid_id(discord::APP_ID)
+}
+
+/// Language of the interface, asked before it loads.
+#[tauri::command]
+fn language() -> &'static str {
+    lang::code()
 }
 
 /// State of the Discord connection, for the settings page.
@@ -2010,6 +2026,7 @@ pub fn run() {
         return;
     }
     let cfg = config::load();
+    lang::set(&cfg.general.language);
     logger::info("app", "Démarrage de MY CONTROL CENTER");
     let db = match stats::open() {
         Ok(mut c) => {
@@ -2079,10 +2096,11 @@ pub fn run() {
                 let wanted = || {
                     let c = s2.cfg.lock().unwrap();
                     let on = c.discord.enabled && !c.general.simulation_mode;
-                    let app_id = if on { c.discord.app_id.trim().to_string() } else { String::new() };
+                    let own = c.discord.app_id.trim();
+                    let app_id = if !on { String::new() } else if own.is_empty() { discord::APP_ID.to_string() } else { own.to_string() };
                     drop(c);
                     let playing = !s2.running_games.lock().unwrap().is_empty();
-                    Some(discord::Wanted { app_id, text: (!playing).then(|| "Sur le launcher".to_string()) })
+                    Some(discord::Wanted { app_id, text: (!playing).then(|| lang::pick(["Sur le launcher", "In the launcher", "Im Launcher", "En el launcher"]).to_string()) })
                 };
                 discord::run(wanted, |s| {
                     let mut now = s2.discord.lock().unwrap();
@@ -2115,7 +2133,7 @@ pub fn run() {
             rgb_status, rgb_effect, rgb_stop, rgb_mode, rgb_device_color, rgb_apply_profile, rgb_start_openrgb,
             rgbsoft_status, rgbsoft_stop, rgbsoft_restart, lhm_background_status, lhm_background_set, rgb_restore_original,
             cooling_status, cooling_switch, cooling_apply_profile, cooling_restore_safe,
-            games_list, games_extra, game_launch, discord_status, game_profile, game_update, game_add_manual, game_remove_manual,
+            games_list, games_extra, game_launch, discord_status, discord_builtin, language, game_profile, game_update, game_add_manual, game_remove_manual,
             amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, games_overview, diag_report, diag_open_issue, diag_issue_text, dev_mode, dev_reports, theme_export, theme_import, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
             wp_status, wp_control, wp_open, wp_profile,
             win_info, win_set, win_action,

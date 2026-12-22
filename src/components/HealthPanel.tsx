@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { Cpu, Fan, HardDrive, MemoryStick, MonitorCog, Zap } from "lucide-react";
 import type { Snapshot } from "../lib/api";
 import { num } from "../lib/format";
+import { t } from "../lib/i18n";
 
 type Level = "ok" | "warn" | "bad" | "none";
 const COLORS: Record<Level, string> = { ok: "#22c55e", warn: "var(--warn)", bad: "var(--danger)", none: "#6b7280" };
-const WORDS: Record<Level, string> = { ok: "Tout va bien", warn: "À surveiller", bad: "Trop chaud", none: "Pas de mesure" };
+const WORDS: Record<Level, string> = { ok: t("Tout va bien"), warn: t("À surveiller"), bad: t("Trop chaud"), none: t("Pas de mesure") };
 
 function level(v: number | null | undefined, warn: number, bad: number): Level {
   if (v == null || Number.isNaN(v)) return "none";
@@ -44,22 +45,22 @@ export function HealthPanel({ snap }: { snap: Snapshot }) {
 
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-      <Tile icon={<Cpu size={15} />} title="Processeur" value={num(snap.cpu.temp, 0, "°C")} lv={cpuLv}
-        text={cpuLv === "none" ? "Démarrez LibreHardwareMonitor pour lire la température." : cpuLv === "ok" ? "Température normale. Jusqu'à 80 °C en jeu, c'est sans danger." : cpuLv === "warn" ? "Chaud : vérifiez que le ventirad et le boîtier respirent bien." : "Le processeur va ralentir pour se protéger. Nettoyez la poussière, augmentez la ventilation."} />
-      <Tile icon={<MonitorCog size={15} />} title="Carte graphique" value={num(snap.gpu.temp, 0, "°C")} lv={gpuLv}
-        text={gpuLv === "none" ? "Pas de température GPU." : gpuLv === "ok" ? "Température normale pour une carte graphique, même en jeu." : gpuLv === "warn" ? "Chaud : une courbe de ventilateur plus agressive aiderait (page Ventilation)." : "Trop chaud : la carte baisse ses fréquences (moins de FPS)."} />
-      <Tile icon={<MonitorCog size={15} />} title="Point le plus chaud du GPU" value={num(snap.gpu.hotspot, 0, "°C")} lv={hotLv}
-        text="Le « hotspot » est toujours 10 à 20 °C au-dessus de la température GPU. Les cartes récentes le tolèrent jusqu'à 105-110 °C." />
-      <Tile icon={<Fan size={15} />} title="Ventilateurs" value={fans.length ? `${fansOn.length}/${fans.length} actifs` : "—"} lv={fans.length ? "ok" : "none"}
-        text={fans.length ? fans.map((f) => `${f.name} ${num(f.value, 0)} tr/min`).slice(0, 4).join(" · ") + ((fans.length - fansOn.length) > 0 ? " · un ventilateur à l'arrêt peut être normal au repos (mode 0 RPM)." : "") : "Aucun ventilateur lu : LibreHardwareMonitor doit tourner en administrateur."} />
-      <Tile icon={<MonitorCog size={15} />} title="Mémoire de la carte graphique" value={num(vramPct, 0, "%")} lv={vramLv}
-        text={vramLv === "bad" ? "VRAM pleine : saccades et crashs possibles. Baissez la qualité des textures." : "Quantité de mémoire vidéo utilisée par les jeux (textures). Au-delà de 90 %, risque de saccades."} />
-      <Tile icon={<MemoryStick size={15} />} title="Mémoire vive" value={num(snap.ram.percent, 0, "%")} lv={ramLv}
-        text={ramLv === "ok" ? "Il reste de la place pour les jeux et les programmes." : "Beaucoup de programmes ouverts : fermez ceux qui ne servent pas."} />
-      <Tile icon={<HardDrive size={15} />} title="Disques" value={num(diskMax, 0, "°C")} lv={diskLv}
-        text={diskLv === "none" ? "Température des disques indisponible." : diskLv === "ok" ? "Les SSD/disques sont à bonne température (moins de 60 °C)." : "Disque chaud : un SSD NVMe ralentit vers 70 °C. Un radiateur M.2 aide."} />
-      <Tile icon={<Zap size={15} />} title="Consommation CPU + GPU" value={power > 0 ? num(power, 0, "W") : "—"} lv={power > 0 ? "ok" : "none"}
-        text="Puissance tirée par le processeur et la carte graphique en ce moment (hors écran et reste du PC)." />
+      <Tile icon={<Cpu size={15} />} title={t("Processeur")} value={num(snap.cpu.temp, 0, "°C")} lv={cpuLv}
+        text={cpuLv === "none" ? t("Démarrez LibreHardwareMonitor pour lire la température.") : cpuLv === "ok" ? t("Température normale. Jusqu'à 80 °C en jeu, c'est sans danger.") : cpuLv === "warn" ? t("Chaud : vérifiez que le ventirad et le boîtier respirent bien.") : t("Le processeur va ralentir pour se protéger. Nettoyez la poussière, augmentez la ventilation.")} />
+      <Tile icon={<MonitorCog size={15} />} title={t("Carte graphique")} value={num(snap.gpu.temp, 0, "°C")} lv={gpuLv}
+        text={gpuLv === "none" ? t("Pas de température GPU.") : gpuLv === "ok" ? t("Température normale pour une carte graphique, même en jeu.") : gpuLv === "warn" ? t("Chaud : une courbe de ventilateur plus agressive aiderait (page Ventilation).") : t("Trop chaud : la carte baisse ses fréquences (moins de FPS).")} />
+      <Tile icon={<MonitorCog size={15} />} title={t("Point le plus chaud du GPU")} value={num(snap.gpu.hotspot, 0, "°C")} lv={hotLv}
+        text={t("Le « hotspot » est toujours 10 à 20 °C au-dessus de la température GPU. Les cartes récentes le tolèrent jusqu'à 105-110 °C.")} />
+      <Tile icon={<Fan size={15} />} title={t("Ventilateurs")} value={fans.length ? t("{0}/{1} actifs", fansOn.length, fans.length) : "—"} lv={fans.length ? "ok" : "none"}
+        text={fans.length ? fans.map((f) => t("{0} {1} tr/min", f.name, num(f.value, 0))).slice(0, 4).join(" · ") + ((fans.length - fansOn.length) > 0 ? t(" · un ventilateur à l'arrêt peut être normal au repos (mode 0 RPM).") : "") : t("Aucun ventilateur lu : LibreHardwareMonitor doit tourner en administrateur.")} />
+      <Tile icon={<MonitorCog size={15} />} title={t("Mémoire de la carte graphique")} value={num(vramPct, 0, "%")} lv={vramLv}
+        text={vramLv === "bad" ? t("VRAM pleine : saccades et crashs possibles. Baissez la qualité des textures.") : t("Quantité de mémoire vidéo utilisée par les jeux (textures). Au-delà de 90 %, risque de saccades.")} />
+      <Tile icon={<MemoryStick size={15} />} title={t("Mémoire vive")} value={num(snap.ram.percent, 0, "%")} lv={ramLv}
+        text={ramLv === "ok" ? t("Il reste de la place pour les jeux et les programmes.") : t("Beaucoup de programmes ouverts : fermez ceux qui ne servent pas.")} />
+      <Tile icon={<HardDrive size={15} />} title={t("Disques")} value={num(diskMax, 0, "°C")} lv={diskLv}
+        text={diskLv === "none" ? t("Température des disques indisponible.") : diskLv === "ok" ? t("Les SSD/disques sont à bonne température (moins de 60 °C).") : t("Disque chaud : un SSD NVMe ralentit vers 70 °C. Un radiateur M.2 aide.")} />
+      <Tile icon={<Zap size={15} />} title={t("Consommation CPU + GPU")} value={power > 0 ? num(power, 0, "W") : "—"} lv={power > 0 ? "ok" : "none"}
+        text={t("Puissance tirée par le processeur et la carte graphique en ce moment (hors écran et reste du PC).")} />
     </div>
   );
 }

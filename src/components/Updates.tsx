@@ -6,6 +6,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { Download, RefreshCw } from "lucide-react";
 import { Button } from "./ui";
 import { isTauri } from "../lib/api";
+import { t } from "../lib/i18n";
 
 type State = { phase: "idle" | "checking" | "none" | "available" | "downloading" | "error"; update?: Update; error?: string; done?: number; total?: number };
 
@@ -54,9 +55,9 @@ export function UpdateBanner() {
   if (s.phase !== "available" && s.phase !== "downloading") return null;
   return (
     <div className="flex items-center justify-center gap-3 border-b border-primary/30 bg-primary/15 px-4 py-1.5 text-sm">
-      <span>Nouvelle version {s.update?.version} disponible.</span>
+      <span>{t("Nouvelle version {0} disponible.", s.update?.version)}</span>
       <Button small kind="primary" icon={<Download size={13} />} busy={s.phase === "downloading"} onClick={install}>
-        {s.phase === "downloading" ? `Téléchargement${s.total ? ` ${Math.round(((s.done ?? 0) / s.total) * 100)} %` : "…"}` : "Mettre à jour"}
+        {s.phase === "downloading" ? t("Téléchargement{0}", s.total ? ` ${Math.round(((s.done ?? 0) / s.total) * 100)} %` : "…") : t("Mettre à jour")}
       </Button>
     </div>
   );
@@ -69,14 +70,14 @@ export function UpdatePanel() {
   useEffect(() => { if (isTauri) getVersion().then(setVer); }, []);
   return (
     <div className="space-y-3 text-sm">
-      <div>Version installée : <b>{ver || "—"}</b></div>
+      <div>{t("Version installée :")}{" "}<b>{ver || "—"}</b></div>
       <div className="text-muted">
-        {s.phase === "checking" ? "Recherche…" : s.phase === "none" ? "Vous avez la dernière version." : s.phase === "available" ? `Version ${s.update?.version} disponible.` : s.phase === "error" ? `Vérification impossible : ${s.error}` : "Les mises à jour sont publiées sur GitHub et vérifiées (signature) avant installation."}
+        {s.phase === "checking" ? t("Recherche…") : s.phase === "none" ? t("Vous avez la dernière version.") : s.phase === "available" ? t("Version {0} disponible.", s.update?.version) : s.phase === "error" ? t("Vérification impossible : {0}", s.error) : t("Les mises à jour sont publiées sur GitHub et vérifiées (signature) avant installation.")}
       </div>
       {s.update?.body && s.phase === "available" && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-panel2/50 p-3 text-xs text-muted">{s.update.body}</pre>}
       <div className="flex gap-2">
-        <Button icon={<RefreshCw size={14} />} busy={s.phase === "checking"} onClick={checkForUpdate}>Rechercher une mise à jour</Button>
-        {(s.phase === "available" || s.phase === "downloading") && <Button kind="primary" icon={<Download size={14} />} busy={s.phase === "downloading"} onClick={install}>Installer et redémarrer</Button>}
+        <Button icon={<RefreshCw size={14} />} busy={s.phase === "checking"} onClick={checkForUpdate}>{t("Rechercher une mise à jour")}</Button>
+        {(s.phase === "available" || s.phase === "downloading") && <Button kind="primary" icon={<Download size={14} />} busy={s.phase === "downloading"} onClick={install}>{t("Installer et redémarrer")}</Button>}
       </div>
     </div>
   );

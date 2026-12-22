@@ -1,10 +1,19 @@
 // Typed wrappers around the Rust commands (src-tauri/src/lib.rs).
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { tr, trDeep } from "./i18n";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Answers that hold the user's data or are sent back to the Rust side: never translated. */
+const DATA = new Set(["get_config", "import_config", "reset_config", "export_config", "get_snapshot", "get_recent", "get_static_info", "get_logs", "data_dir", "language", "games_list", "games_extra", "game_update", "game_add_manual", "storage_children", "diag_report", "diag_issue_text", "dev_reports", "stats_history", "power_report"]);
+
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return invoke<T>(cmd, args);
+  try {
+    const r = await invoke<T>(cmd, args);
+    return DATA.has(cmd) ? r : trDeep(r);
+  } catch (e) {
+    throw tr(String(e));
+  }
 }
 
 /** Image source for a local file path or a URL. */
@@ -44,7 +53,7 @@ export interface Trigger { kind: string; game_id: string }
 export interface Action { kind: string; value: string }
 export interface Rule { id: string; name: string; enabled: boolean; trigger: Trigger; actions: Action[]; restore_on_stop: boolean }
 export interface AppConfig {
-  general: { simulation_mode: boolean; start_with_windows: boolean; minimize_to_tray: boolean; setup_done: boolean };
+  general: { simulation_mode: boolean; start_with_windows: boolean; minimize_to_tray: boolean; setup_done: boolean; language: string };
   appearance: { theme: string; primary: string; secondary: string; background: string; transparency: number; scale: number; animations: boolean; density: string };
   hardware: { poll_ms: number; lhm_url: string; lhm_path: string; cpu_temp_alert: number; gpu_temp_alert: number; latency_host: string; lhm_background: boolean };
   stats: { enabled: boolean; sample_interval_s: number; retention_days: number };

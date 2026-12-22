@@ -6,6 +6,7 @@ import { call, type CoolingStatus, type FcCurve } from "../lib/api";
 import { num } from "../lib/format";
 import { useAction, useConfig, useLoad } from "../lib/store";
 import { useSnap } from "../lib/live";
+import { t, tr } from "../lib/i18n";
 
 const PRESETS = ["Silencieux", "Équilibré", "Performance", "Gaming"];
 
@@ -46,43 +47,41 @@ export default function Cooling() {
   return (
     <>
       <PageHeader
-        title="Ventilation"
-        subtitle="Ventilation pilotée par FanControl, lue par LibreHardwareMonitor"
+        title={t("Ventilation")}
+        subtitle={t("Ventilation pilotée par FanControl, lue par LibreHardwareMonitor")}
         icon={<Fan />}
         actions={
           <>
-            <Button icon={<ExternalLink size={15} />} onClick={() => run("open", () => call("open_target", { target: cfg.cooling.fancontrol_path }))}>Ouvrir FanControl</Button>
-            <Button kind="danger" icon={<ShieldCheck size={15} />} busy={busy === "safe"} onClick={() => run("safe", () => call<string>("cooling_restore_safe"))}>Restaurer la configuration sûre</Button>
+            <Button icon={<ExternalLink size={15} />} onClick={() => run("open", () => call("open_target", { target: cfg.cooling.fancontrol_path }))}>{t("Ouvrir FanControl")}</Button>
+            <Button kind="danger" icon={<ShieldCheck size={15} />} busy={busy === "safe"} onClick={() => run("safe", () => call<string>("cooling_restore_safe"))}>{t("Restaurer la configuration sûre")}</Button>
           </>
         }
       />
 
       <div className="mb-[var(--gap)] grid grid-cols-1 gap-3 md:grid-cols-3">
-        <Card title="FanControl">
+        <Card title={t("FanControl")}>
           <div className="flex flex-wrap items-center gap-2">
-            {st ? <StatusBadge status={st.installed ? "ok" : "missing"}>{st.installed ? `Installé (v${st.version || "?"})` : "Non installé"}</StatusBadge> : <span className="text-sm text-muted">{loading ? "…" : err}</span>}
-            {st?.installed && <StatusBadge status={st.running ? "ok" : "off"}>{st.running ? "Lancé" : "Arrêté"}</StatusBadge>}
+            {st ? <StatusBadge status={st.installed ? "ok" : "missing"}>{st.installed ? t("Installé (v{0})", st.version || "?") : t("Non installé")}</StatusBadge> : <span className="text-sm text-muted">{loading ? "…" : err}</span>}
+            {st?.installed && <StatusBadge status={st.running ? "ok" : "off"}>{st.running ? t("Lancé") : t("Arrêté")}</StatusBadge>}
           </div>
         </Card>
-        <Card title="Ventilateurs pilotables">
-          {maxControls > 0 ? <StatusBadge status="ok">{maxControls} configuré(s)</StatusBadge> : <StatusBadge status="partial">Monitoring seulement</StatusBadge>}
+        <Card title={t("Ventilateurs pilotables")}>
+          {maxControls > 0 ? <StatusBadge status="ok">{t("{0} configuré(s)", maxControls)}</StatusBadge> : <StatusBadge status="partial">{t("Monitoring seulement")}</StatusBadge>}
         </Card>
-        <Card title="Lecture des vitesses">
-          {snap?.lhm_ok ? <StatusBadge status="ok">{snap.fans.length} capteur(s)</StatusBadge> : <StatusBadge status="missing">LibreHardwareMonitor requis</StatusBadge>}
+        <Card title={t("Lecture des vitesses")}>
+          {snap?.lhm_ok ? <StatusBadge status="ok">{t("{0} capteur(s)", snap.fans.length)}</StatusBadge> : <StatusBadge status="missing">{t("LibreHardwareMonitor requis")}</StatusBadge>}
         </Card>
       </div>
 
       {st?.installed && maxControls === 0 && (
         <div className="mb-[var(--gap)]">
-          <Notice kind="warn" title="Contrôle des ventilateurs pas encore disponible">
-            Aucune configuration FanControl ne contient de ventilateur pilotable : FanControl doit d'abord détecter et calibrer les ventilateurs (son journal indique que ses capteurs n'ont pas pu s'initialiser, il doit être lancé en administrateur). Seul le monitoring est possible pour l'instant. Une fois les courbes créées dans FanControl, enregistrez une configuration par mode (Fichier &gt; Enregistrer sous) puis associez-les ci-dessous.
-          </Notice>
+          <Notice kind="warn" title={t("Contrôle des ventilateurs pas encore disponible")}>{t("Aucune configuration FanControl ne contient de ventilateur pilotable : FanControl doit d'abord détecter et calibrer les ventilateurs (son journal indique que ses capteurs n'ont pas pu s'initialiser, il doit être lancé en administrateur). Seul le monitoring est possible pour l'instant. Une fois les courbes créées dans FanControl, enregistrez une configuration par mode (Fichier > Enregistrer sous) puis associez-les ci-dessous.")}</Notice>
         </div>
       )}
 
       <div className="grid grid-cols-12 gap-[var(--gap)]">
-        <Card className="col-span-12 xl:col-span-5" title="Profils" icon={<Fan size={16} />} actions={<Button small kind="ghost" icon={<RotateCcw size={13} />} onClick={reload}>Actualiser</Button>}>
-          <p className="mb-3 text-xs text-muted">Chaque mode charge une configuration FanControl (<code>FanControl.exe --config</code>). MY CONTROL CENTER n'écrit jamais directement dans les contrôleurs de ventilateurs.</p>
+        <Card className="col-span-12 xl:col-span-5" title={t("Profils")} icon={<Fan size={16} />} actions={<Button small kind="ghost" icon={<RotateCcw size={13} />} onClick={reload}>{t("Actualiser")}</Button>}>
+          <p className="mb-3 text-xs text-muted">{t("Chaque mode charge une configuration FanControl (")}<code>{t("FanControl.exe --config")}</code>{t("). MY CONTROL CENTER n'écrit jamais directement dans les contrôleurs de ventilateurs.")}</p>
           <div className="space-y-3">
             {PRESETS.map((name) => {
               const file = profileFor(name);
@@ -90,11 +89,11 @@ export default function Cooling() {
               return (
                 <div key={name} className={`rounded-xl border p-3 ${active ? "border-primary/50 bg-primary/10" : "border-line bg-panel2/50"}`}>
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="font-medium">{name} {active && <span className="ml-1 text-xs text-primary">actif</span>}</span>
-                    <Button small kind="primary" disabled={!file} busy={busy === name} onClick={() => run(name, () => call<string>("cooling_apply_profile", { name }))}>Appliquer</Button>
+                    <span className="font-medium">{tr(name)} {active && <span className="ml-1 text-xs text-primary">{t("actif")}</span>}</span>
+                    <Button small kind="primary" disabled={!file} busy={busy === name} onClick={() => run(name, () => call<string>("cooling_apply_profile", { name }))}>{t("Appliquer")}</Button>
                   </div>
                   <select className="w-full" value={file} onChange={(e) => setProfile(name, e.target.value)}>
-                    <option value="">— Aucune configuration associée —</option>
+                    <option value="">{t("— Aucune configuration associée —")}</option>
                     {st?.configs.map((c) => <option key={c.file} value={c.file}>{c.name}</option>)}
                   </select>
                 </div>
@@ -102,17 +101,17 @@ export default function Cooling() {
             })}
           </div>
           <div className="mt-4">
-            <label className="text-xs text-muted">Configuration de secours (restauration)</label>
+            <label className="text-xs text-muted">{t("Configuration de secours (restauration)")}</label>
             <select className="mt-1 w-full" value={cfg.cooling.safe_config} onChange={(e) => update((d) => { d.cooling.safe_config = e.target.value; })}>
-              <option value="">userConfig.json (par défaut)</option>
+              <option value="">{t("userConfig.json (par défaut)")}</option>
               {st?.configs.map((c) => <option key={c.file} value={c.file}>{c.name}</option>)}
             </select>
           </div>
         </Card>
 
-        <Card className="col-span-12 xl:col-span-7" title="Courbes des configurations FanControl" icon={<Thermometer size={16} />}>
+        <Card className="col-span-12 xl:col-span-7" title={t("Courbes des configurations FanControl")} icon={<Thermometer size={16} />}>
           {!st?.configs.length ? (
-            <Empty title="Aucune configuration trouvée" icon={<Fan size={28} />}>{st?.config_dir}</Empty>
+            <Empty title={t("Aucune configuration trouvée")} icon={<Fan size={28} />}>{st?.config_dir}</Empty>
           ) : (
             <>
               <div className="mb-3 flex flex-wrap gap-2">
@@ -125,29 +124,29 @@ export default function Cooling() {
                   {cfgSel.error && <Notice kind="error">{cfgSel.error}</Notice>}
                   <div className="mb-2 flex items-center justify-between text-xs text-muted">
                     <span className="truncate">{cfgSel.file}</span>
-                    <Button small busy={busy === "switch"} onClick={() => run("switch", () => call<string>("cooling_switch", { file: cfgSel.file }))}>Charger dans FanControl</Button>
+                    <Button small busy={busy === "switch"} onClick={() => run("switch", () => call<string>("cooling_switch", { file: cfgSel.file }))}>{t("Charger dans FanControl")}</Button>
                   </div>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {cfgSel.curves.map((c) => (
                       <div key={c.name} className="rounded-xl bg-panel2/50 p-3">
                         <div className="mb-1 flex justify-between text-sm"><span className="font-medium">{c.name}</span><span className="text-xs text-muted">{c.kind}</span></div>
-                        {c.points.length > 0 ? <CurveChart curve={c} /> : <p className="py-6 text-center text-xs text-muted">Courbe de type « {c.kind} » : pas de points à afficher.</p>}
-                        {c.sensor && <div className="mt-1 truncate text-[11px] text-muted">Capteur : {c.sensor}</div>}
+                        {c.points.length > 0 ? <CurveChart curve={c} /> : <p className="py-6 text-center text-xs text-muted">{t("Courbe de type « {0} » : pas de points à afficher.", c.kind)}</p>}
+                        {c.sensor && <div className="mt-1 truncate text-[11px] text-muted">{t("Capteur : {0}", c.sensor)}</div>}
                       </div>
                     ))}
                   </div>
                   <div className="mt-4">
-                    <div className="mb-2 text-sm font-medium">Ventilateurs de cette configuration</div>
+                    <div className="mb-2 text-sm font-medium">{t("Ventilateurs de cette configuration")}</div>
                     {cfgSel.controls.length === 0 ? (
-                      <p className="text-sm text-muted">Aucun ventilateur pilotable dans cette configuration.</p>
+                      <p className="text-sm text-muted">{t("Aucun ventilateur pilotable dans cette configuration.")}</p>
                     ) : (
                       <table className="w-full text-sm">
                         <tbody>
                           {cfgSel.controls.map((c) => (
                             <tr key={c.identifier} className="border-t border-line/60">
                               <td className="py-1.5">{c.name}</td>
-                              <td className="py-1.5 text-muted">{c.manual ? `Manuel ${num(c.manual_value, 0, "%")}` : c.curve || "—"}</td>
-                              <td className="py-1.5 text-right">{c.enabled ? <StatusBadge status="ok">Activé</StatusBadge> : <StatusBadge status="off">Désactivé</StatusBadge>}</td>
+                              <td className="py-1.5 text-muted">{c.manual ? t("Manuel {0}", num(c.manual_value, 0, "%")) : c.curve || "—"}</td>
+                              <td className="py-1.5 text-right">{c.enabled ? <StatusBadge status="ok">{t("Activé")}</StatusBadge> : <StatusBadge status="off">{t("Désactivé")}</StatusBadge>}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -160,9 +159,9 @@ export default function Cooling() {
           )}
         </Card>
 
-        <Card className="col-span-12" title="Vitesses et températures en direct" icon={<Fan size={16} />}>
+        <Card className="col-span-12" title={t("Vitesses et températures en direct")} icon={<Fan size={16} />}>
           {!snap?.lhm_ok ? (
-            <p className="text-sm text-muted">Démarrez LibreHardwareMonitor (page Matériel) pour lire les RPM et les températures.</p>
+            <p className="text-sm text-muted">{t("Démarrez LibreHardwareMonitor (page Matériel) pour lire les RPM et les températures.")}</p>
           ) : (
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
               {snap.fans.map((f) => (

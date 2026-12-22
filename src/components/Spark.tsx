@@ -2,13 +2,14 @@
 import { useId, useRef, useState } from "react";
 import type { MiniPoint } from "../lib/api";
 import { useCurve } from "../lib/live";
+import { locale, t } from "../lib/i18n";
 
 /** Default label + formatting for the live series (MiniPoint keys). */
 const pct = (v: number) => `${v.toFixed(0)} %`, deg = (v: number) => `${v.toFixed(0)} °C`, net = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} Mo/s` : `${(v / 1e3).toFixed(0)} Ko/s`);
 const SERIES: Partial<Record<keyof MiniPoint, { label: string; fmt: (v: number) => string }>> = {
   cpu: { label: "CPU", fmt: pct }, gpu: { label: "GPU", fmt: pct }, ram: { label: "RAM", fmt: pct },
-  cpu_temp: { label: "Température CPU", fmt: deg }, gpu_temp: { label: "Température GPU", fmt: deg },
-  rx: { label: "Réception", fmt: net }, tx: { label: "Envoi", fmt: net }, watts: { label: "Puissance mesurée", fmt: (v) => `${v.toFixed(0)} W` },
+  cpu_temp: { label: t("Température CPU"), fmt: deg }, gpu_temp: { label: t("Température GPU"), fmt: deg },
+  rx: { label: t("Réception"), fmt: net }, tx: { label: t("Envoi"), fmt: net }, watts: { label: t("Puissance mesurée"), fmt: (v) => `${v.toFixed(0)} W` },
 };
 
 export function Spark({ k, color = "var(--primary)", max, height = 50 }: { k: keyof MiniPoint; color?: string; max?: number; height?: number }) {
@@ -39,7 +40,7 @@ export function Spark({ k, color = "var(--primary)", max, height = 50 }: { k: ke
           <div className="pointer-events-none absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${x(p.ts) / 10}%`, top: `${y(p.v)}%`, background: color }} />
           <div className={`pointer-events-none absolute top-0 z-30 whitespace-nowrap rounded-lg border border-white/10 bg-[#151821]/95 px-2.5 py-1.5 text-xs shadow-xl ${x(p.ts) > 500 ? "-translate-x-[calc(100%+10px)]" : "translate-x-2.5"}`} style={{ left: `${x(p.ts) / 10}%` }}>
             <div className="font-semibold text-fg">{s.label} : {s.fmt(p.v)}</div>
-            <div className="text-muted">{new Date(p.ts).toLocaleTimeString("fr-FR")} · il y a {ago < 60 ? `${ago} s` : `${Math.round(ago / 60)} min`}</div>
+            <div className="text-muted">{t("{0} · il y a {1}", new Date(p.ts).toLocaleTimeString(locale()), ago < 60 ? `${ago} s` : `${Math.round(ago / 60)} min`)}</div>
           </div>
         </>
       )}

@@ -1,5 +1,6 @@
 // Home page: which games to show, from what was really recorded on this PC.
 import type { Game, GameExtra } from "./api";
+import { locale, t } from "./i18n";
 
 export interface Played { game: Game; last: number; totalMs: number }
 
@@ -23,9 +24,9 @@ export function when(ts: number, now = Date.now()): string {
   const d = new Date(ts);
   const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 86_400_000;
   const diff = day(new Date(now)) - day(d);
-  const h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  if (diff === 0) return `aujourd'hui à ${h}`;
-  if (diff === 1) return `hier à ${h}`;
-  if (diff > 1 && diff < 7) return `${d.toLocaleDateString("fr-FR", { weekday: "long" })} à ${h}`;
-  return `le ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) })}`;
+  const h = d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+  if (diff === 0) return t("aujourd'hui à {0}", h);
+  if (diff === 1) return t("hier à {0}", h);
+  if (diff > 1 && diff < 7) return t("{0} à {1}", d.toLocaleDateString(locale(), { weekday: "long" }), h);
+  return t("le {0}", d.toLocaleDateString(locale(), { day: "numeric", month: "long", ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) }));
 }

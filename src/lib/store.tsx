@@ -4,6 +4,7 @@ import { alertColors } from "./colors";
 import { isAsleep, onWake, pushSnapshot, setAsleep, setRecent, setRpRunning } from "./live";
 import { rememberLook } from "./splash";
 import { call, isTauri, type AppConfig, type MiniPoint, type Snapshot, type StaticInfo } from "./api";
+import { t, tr } from "./i18n";
 
 // ---------------------------------------------------------------- toasts
 
@@ -56,7 +57,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const nextId = useRef(1);
   const push = useCallback((kind: Toast["kind"], text: string) => {
     const id = nextId.current++;
-    setToasts((t) => [...t.slice(-4), { id, kind, text }]);
+    setToasts((t) => [...t.slice(-4), { id, kind, text: tr(text) }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 7000 : 4000);
   }, []);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
@@ -81,7 +82,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     try {
       await call("save_config", { cfg: draft });
     } catch (e) {
-      push("error", `Sauvegarde impossible : ${e}`);
+      push("error", t("Sauvegarde impossible : {0}", String(e)));
     }
   }, [push]);
   // Keep backend-owned runtime fields (active profiles) in sync.
@@ -125,13 +126,13 @@ export function AppProviders({ children }: { children: ReactNode }) {
       listen<string>("toast", (e) => push("info", e.payload)),
       listen<boolean>("remoteplay", (e) => setRpRunning(e.payload)),
       listen<{ rule: string; results: string[]; simulated: boolean }>("automation", (e) => {
-        if (cfgRef.current?.notifications.automation_toasts) push("info", `${e.payload.rule} : ${e.payload.results.join(", ")}`);
+        if (cfgRef.current?.notifications.automation_toasts) push("info", `${tr(e.payload.rule)} : ${e.payload.results.map(tr).join(", ")}`);
       }),
       listen<{ event: string; name?: string }>("game", (e) => {
-        if (e.payload.event === "start" && e.payload.name) push("info", `Jeu détecté : ${e.payload.name}`);
+        if (e.payload.event === "start" && e.payload.name) push("info", t("Jeu détecté : {0}", e.payload.name));
       }),
       listen<{ game_id: string; name: string }>("crash", (e) =>
-        push("warn", `${e.payload.name} s'est fermé sur un crash. Mes jeux > ${e.payload.name} > « Analyser les crashs » pour voir quoi régler.`),
+        push("warn", t("{0} s'est fermé sur un crash. Mes jeux > {1} > « Analyser les crashs » pour voir quoi régler.", e.payload.name, e.payload.name)),
       ),
     ];
     return () => { off(); un.forEach((p) => p.then((f) => f())); };

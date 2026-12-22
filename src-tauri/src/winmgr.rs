@@ -378,10 +378,10 @@ pub fn sleep() -> Result<(), String> {
 
 /// Restart / shutdown with a 10 s delay (cancellable with `shutdown /a`).
 pub fn restart() -> Result<(), String> {
-    crate::util::run_hidden("shutdown", &["/r", "/t", "10", "/c", "MY CONTROL CENTER : redémarrage dans 10 s"]).map(|_| ())
+    crate::util::run_hidden("shutdown", &["/r", "/t", "10", "/c", crate::lang::pick(["MY CONTROL CENTER : redémarrage dans 10 s", "MY CONTROL CENTER: restarting in 10 s", "MY CONTROL CENTER: Neustart in 10 s", "MY CONTROL CENTER: reinicio en 10 s"])]).map(|_| ())
 }
 pub fn shutdown() -> Result<(), String> {
-    crate::util::run_hidden("shutdown", &["/s", "/t", "10", "/c", "MY CONTROL CENTER : arrêt dans 10 s"]).map(|_| ())
+    crate::util::run_hidden("shutdown", &["/s", "/t", "10", "/c", crate::lang::pick(["MY CONTROL CENTER : arrêt dans 10 s", "MY CONTROL CENTER: shutting down in 10 s", "MY CONTROL CENTER: Herunterfahren in 10 s", "MY CONTROL CENTER: apagado en 10 s"])]).map(|_| ())
 }
 pub fn cancel_shutdown() -> Result<(), String> {
     crate::util::run_hidden("shutdown", &["/a"]).map(|_| ())

@@ -6,29 +6,30 @@ import type { SavedTheme } from "../lib/api";
 import { Card, Field, Slider, Toggle } from "../components/ui";
 import type { AppConfig, InputOverlayCfg, OverlayCfg } from "../lib/api";
 import { useConfig, useGpuVendor } from "../lib/store";
+import { t } from "../lib/i18n";
 
 const ITEMS: { id: string; label: string }[] = [
   { id: "fps", label: "FPS" },
-  { id: "frametime", label: "Temps d'image (ms)" },
-  { id: "gpu_load", label: "Charge GPU" },
-  { id: "gpu_temp", label: "Température GPU" },
-  { id: "gpu_hotspot", label: "Hotspot GPU" },
-  { id: "gpu_power", label: "Consommation GPU" },
-  { id: "clock", label: "Fréquence GPU" },
-  { id: "vram", label: "Mémoire vidéo" },
-  { id: "cpu_load", label: "Charge CPU" },
-  { id: "cpu_temp", label: "Température CPU" },
+  { id: "frametime", label: t("Temps d'image (ms)") },
+  { id: "gpu_load", label: t("Charge GPU") },
+  { id: "gpu_temp", label: t("Température GPU") },
+  { id: "gpu_hotspot", label: t("Hotspot GPU") },
+  { id: "gpu_power", label: t("Consommation GPU") },
+  { id: "clock", label: t("Fréquence GPU") },
+  { id: "vram", label: t("Mémoire vidéo") },
+  { id: "cpu_load", label: t("Charge CPU") },
+  { id: "cpu_temp", label: t("Température CPU") },
   { id: "ram", label: "RAM" },
-  { id: "time", label: "Heure" },
+  { id: "time", label: t("Heure") },
 ];
 
 const POSITIONS: { id: string; label: string }[] = [
-  { id: "top_left", label: "Haut gauche" },
-  { id: "top_center", label: "Haut centre" },
-  { id: "top_right", label: "Haut droite" },
-  { id: "bottom_left", label: "Bas gauche" },
-  { id: "bottom_center", label: "Bas centre" },
-  { id: "bottom_right", label: "Bas droite" },
+  { id: "top_left", label: t("Haut gauche") },
+  { id: "top_center", label: t("Haut centre") },
+  { id: "top_right", label: t("Haut droite") },
+  { id: "bottom_left", label: t("Bas gauche") },
+  { id: "bottom_center", label: t("Bas centre") },
+  { id: "bottom_right", label: t("Bas droite") },
 ];
 
 function PositionPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -79,11 +80,9 @@ export default function OverlaySettings() {
 
   return (
     <div className="space-y-[var(--gap)]">
-      <div className="rounded-xl border border-line bg-panel2/40 p-3 text-sm text-muted">
-        Fenêtres Windows natives dessinées par MY CONTROL CENTER : rien n'est injecté dans les jeux (aucun risque avec les anti-triche), les clics passent à travers, mémoire utilisée quasi nulle (quelques centaines de Ko). Visible dans les jeux en <b className="text-fg">plein écran fenêtré / sans bordure</b> ; un jeu en plein écran exclusif le cache, comme tous les overlays externes. Raccourcis : <b className="text-fg">Ctrl+Maj+F10</b> affiche / masque les statistiques, <b className="text-fg">Ctrl+Maj+F11</b> le clavier.
-      </div>
+      <div className="rounded-xl border border-line bg-panel2/40 p-3 text-sm text-muted">{t("Fenêtres Windows natives dessinées par MY CONTROL CENTER : rien n'est injecté dans les jeux (aucun risque avec les anti-triche), les clics passent à travers, mémoire utilisée quasi nulle (quelques centaines de Ko). Visible dans les jeux en")}{" "}<b className="text-fg">{t("plein écran fenêtré / sans bordure")}</b>{" "}{t("; un jeu en plein écran exclusif le cache, comme tous les overlays externes. Raccourcis :")}{" "}<b className="text-fg">{t("Ctrl+Maj+F10")}</b>{" "}{t("affiche / masque les statistiques,")}{" "}<b className="text-fg">{t("Ctrl+Maj+F11")}</b>{" "}{t("le clavier.")}</div>
 
-      <Card title="Overlay de statistiques" icon={<Monitor size={16} />} actions={<Toggle name="Overlay de statistiques" checked={o.enabled} onChange={(v) => setO((x) => { x.enabled = v; }, true)} />}>
+      <Card title={t("Overlay de statistiques")} icon={<Monitor size={16} />} actions={<Toggle name={t("Overlay de statistiques")} checked={o.enabled} onChange={(v) => setO((x) => { x.enabled = v; }, true)} />}>
         <Gallery
           current={o.theme}
           items={STATS_THEMES.map((t) => ({ id: t.id, label: t.label, hint: t.hint, preview: <StatsPreview c={{ ...o, ...t.set }} /> }))}
@@ -92,7 +91,7 @@ export default function OverlaySettings() {
         <MyThemes {...themeProps("stats")} />
         <div className="grid gap-5 lg:grid-cols-2">
           <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Valeurs affichées (dans l'ordre)</div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{t("Valeurs affichées (dans l'ordre)")}</div>
             <div className="grid grid-cols-2 gap-1.5">
               {ITEMS.map((it) => (
                 <label key={it.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-white/5">
@@ -102,76 +101,76 @@ export default function OverlaySettings() {
               ))}
             </div>
             {vendor !== "amd" && (o.items.includes("fps") || o.items.includes("frametime")) && (
-              <p className="mt-2 text-xs text-amber-300">Les FPS sont fournis par le pilote AMD : avec votre carte ils s'affichent « n/d ».</p>
+              <p className="mt-2 text-xs text-amber-300">{t("Les FPS sont fournis par le pilote AMD : avec votre carte ils s'affichent « n/d ».")}</p>
             )}
             <div className="mt-4 space-y-2">
-              <Toggle checked={o.only_in_game} onChange={(v) => setO((x) => { x.only_in_game = v; })} label="Seulement pendant un jeu (détecté par le Gaming Hub ou PS Remote Play)" />
-              <Toggle checked={o.alert_colors} onChange={(v) => setO((x) => { x.alert_colors = v; })} label="Couleur d'alerte quand une température est élevée" />
-              <Toggle checked={o.background} onChange={(v) => setO((x) => { x.background = v; })} label="Fond sombre (sinon texte détouré)" />
-              <Toggle checked={o.border} onChange={(v) => setO((x) => { x.border = v; })} label="Cadre coloré autour du fond" />
+              <Toggle checked={o.only_in_game} onChange={(v) => setO((x) => { x.only_in_game = v; })} label={t("Seulement pendant un jeu (détecté par le Gaming Hub ou PS Remote Play)")} />
+              <Toggle checked={o.alert_colors} onChange={(v) => setO((x) => { x.alert_colors = v; })} label={t("Couleur d'alerte quand une température est élevée")} />
+              <Toggle checked={o.background} onChange={(v) => setO((x) => { x.background = v; })} label={t("Fond sombre (sinon texte détouré)")} />
+              <Toggle checked={o.border} onChange={(v) => setO((x) => { x.border = v; })} label={t("Cadre coloré autour du fond")} />
             </div>
           </div>
           <div className="space-y-4">
-            <Field label="Position">
+            <Field label={t("Position")}>
               <div className="flex items-start gap-4">
                 <PositionPicker value={o.position} onChange={(v) => setO((x) => { x.position = v; })} />
                 <div className="flex-1 space-y-2">
-                  <Slider label="Décalage horizontal" value={o.offset_x} min={0} max={400} unit=" px" onChange={(v) => setO((x) => { x.offset_x = v; })} />
-                  <Slider label="Décalage vertical" value={o.offset_y} min={0} max={400} unit=" px" onChange={(v) => setO((x) => { x.offset_y = v; })} />
+                  <Slider label={t("Décalage horizontal")} value={o.offset_x} min={0} max={400} unit=" px" onChange={(v) => setO((x) => { x.offset_x = v; })} />
+                  <Slider label={t("Décalage vertical")} value={o.offset_y} min={0} max={400} unit=" px" onChange={(v) => setO((x) => { x.offset_y = v; })} />
                 </div>
               </div>
             </Field>
-            <Field label="Disposition">
+            <Field label={t("Disposition")}>
               <select value={o.layout} onChange={(e) => setO((x) => { x.layout = e.target.value; })}>
-                <option value="vertical">Une valeur par ligne</option>
-                <option value="horizontal">Tout sur une ligne</option>
+                <option value="vertical">{t("Une valeur par ligne")}</option>
+                <option value="horizontal">{t("Tout sur une ligne")}</option>
               </select>
             </Field>
             <div className="flex flex-wrap gap-5">
-              <Field label="Valeurs"><Color value={o.color} onChange={(v) => setO((x) => { x.color = v; })} /></Field>
-              <Field label="Libellés"><Color value={o.label_color} onChange={(v) => setO((x) => { x.label_color = v; })} /></Field>
-              <Field label="Police">
+              <Field label={t("Valeurs")}><Color value={o.color} onChange={(v) => setO((x) => { x.color = v; })} /></Field>
+              <Field label={t("Libellés")}><Color value={o.label_color} onChange={(v) => setO((x) => { x.label_color = v; })} /></Field>
+              <Field label={t("Police")}>
                 <select value={o.font} onChange={(e) => setO((x) => { x.font = e.target.value; })}>{FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select>
               </Field>
-              <Field label="Effet RGB">
+              <Field label={t("Effet RGB")}>
                 <select value={o.rgb_mode} onChange={(e) => setO((x) => { x.rgb_mode = e.target.value; })}>
-                  <option value="off">Aucun</option>
-                  <option value="labels">Libellés arc-en-ciel</option>
-                  <option value="all">Tout en arc-en-ciel</option>
+                  <option value="off">{t("Aucun")}</option>
+                  <option value="labels">{t("Libellés arc-en-ciel")}</option>
+                  <option value="all">{t("Tout en arc-en-ciel")}</option>
                 </select>
               </Field>
             </div>
-            <Slider label="Taille du texte" value={o.font_size} min={10} max={32} unit=" px" onChange={(v) => setO((x) => { x.font_size = v; })} />
-            <Slider label="Opacité" value={o.opacity} min={20} max={100} unit=" %" onChange={(v) => setO((x) => { x.opacity = v; })} />
+            <Slider label={t("Taille du texte")} value={o.font_size} min={10} max={32} unit=" px" onChange={(v) => setO((x) => { x.font_size = v; })} />
+            <Slider label={t("Opacité")} value={o.opacity} min={20} max={100} unit=" %" onChange={(v) => setO((x) => { x.opacity = v; })} />
           </div>
         </div>
         <Advanced>
           <div className="grid gap-5 lg:grid-cols-2">
             <div className="space-y-4">
               <div className="flex flex-wrap gap-5">
-                <Field label="Fond"><Color value={o.bg_color} onChange={(v) => setO((x) => { x.bg_color = v; x.background = true; })} /></Field>
-                <Field label="Cadre">
+                <Field label={t("Fond")}><Color value={o.bg_color} onChange={(v) => setO((x) => { x.bg_color = v; x.background = true; })} /></Field>
+                <Field label={t("Cadre")}>
                   <div className="flex items-center gap-2">
                     <Color value={o.border_color || o.label_color} onChange={(v) => setO((x) => { x.border_color = v; x.border = true; })} />
-                    {o.border_color && <button className="text-xs text-muted hover:text-fg" onClick={() => setO((x) => { x.border_color = ""; })}>comme les libellés</button>}
+                    {o.border_color && <button className="text-xs text-muted hover:text-fg" onClick={() => setO((x) => { x.border_color = ""; })}>{t("comme les libellés")}</button>}
                   </div>
                 </Field>
-                <Field label="Alerte chaude"><Color value={o.warm_color} onChange={(v) => setO((x) => { x.warm_color = v; })} /></Field>
-                <Field label="Alerte brûlante"><Color value={o.hot_color} onChange={(v) => setO((x) => { x.hot_color = v; })} /></Field>
+                <Field label={t("Alerte chaude")}><Color value={o.warm_color} onChange={(v) => setO((x) => { x.warm_color = v; })} /></Field>
+                <Field label={t("Alerte brûlante")}><Color value={o.hot_color} onChange={(v) => setO((x) => { x.hot_color = v; })} /></Field>
               </div>
-              <Slider label="Épaisseur du cadre" value={o.border_width} min={1} max={8} unit=" px" onChange={(v) => setO((x) => { x.border_width = v; })} />
-              <Slider label="Arrondi des coins" value={o.radius} min={0} max={20} onChange={(v) => setO((x) => { x.radius = v; })} />
-              <Slider label="Marge intérieure" value={o.padding} min={2} max={30} unit=" px" onChange={(v) => setO((x) => { x.padding = v; })} />
-              <Slider label="Espacement des lignes" value={o.line_spacing} min={80} max={200} unit=" %" onChange={(v) => setO((x) => { x.line_spacing = v; })} />
+              <Slider label={t("Épaisseur du cadre")} value={o.border_width} min={1} max={8} unit=" px" onChange={(v) => setO((x) => { x.border_width = v; })} />
+              <Slider label={t("Arrondi des coins")} value={o.radius} min={0} max={20} onChange={(v) => setO((x) => { x.radius = v; })} />
+              <Slider label={t("Marge intérieure")} value={o.padding} min={2} max={30} unit=" px" onChange={(v) => setO((x) => { x.padding = v; })} />
+              <Slider label={t("Espacement des lignes")} value={o.line_spacing} min={80} max={200} unit=" %" onChange={(v) => setO((x) => { x.line_spacing = v; })} />
               <div className="space-y-2">
-                <Toggle checked={o.show_labels} onChange={(v) => setO((x) => { x.show_labels = v; })} label="Afficher les libellés (FPS, GPU…)" />
-                <Toggle checked={o.text_outline} onChange={(v) => setO((x) => { x.text_outline = v; })} label="Contour noir autour du texte quand il n'y a pas de fond" />
+                <Toggle checked={o.show_labels} onChange={(v) => setO((x) => { x.show_labels = v; })} label={t("Afficher les libellés (FPS, GPU…)")} />
+                <Toggle checked={o.text_outline} onChange={(v) => setO((x) => { x.text_outline = v; })} label={t("Contour noir autour du texte quand il n'y a pas de fond")} />
               </div>
             </div>
             <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Renommer les libellés</div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{t("Renommer les libellés")}</div>
               <div className="grid grid-cols-2 gap-2">
-                {["FPS", "GPU", "CPU", "VRAM", "RAM", "Hotspot", "Heure"].map((k) => (
+                {["FPS", "GPU", "CPU", "VRAM", "RAM", "Hotspot", t("Heure")].map((k) => (
                   <label key={k} className="flex items-center gap-2 text-sm">
                     <span className="w-16 shrink-0 text-muted">{k}</span>
                     <input type="text" maxLength={16} placeholder={k} value={o.labels?.[k] ?? ""} onChange={(e) => setO((x) => { x.labels = { ...(x.labels ?? {}), [k]: e.target.value }; })} className="min-w-0 flex-1" />
@@ -183,8 +182,8 @@ export default function OverlaySettings() {
         </Advanced>
       </Card>
 
-      <Card title="Overlay clavier / souris" icon={<Keyboard size={16} />} actions={<Toggle name="Overlay clavier / souris" checked={io.enabled} onChange={(v) => setI((x) => { x.enabled = v; }, true)} />}>
-        <p className="mb-4 text-xs text-muted">Pour les streams et tutos : les touches s'allument quand vous appuyez. Les touches sont seulement lues pour l'affichage : rien n'est enregistré ni envoyé.</p>
+      <Card title={t("Overlay clavier / souris")} icon={<Keyboard size={16} />} actions={<Toggle name={t("Overlay clavier / souris")} checked={io.enabled} onChange={(v) => setI((x) => { x.enabled = v; }, true)} />}>
+        <p className="mb-4 text-xs text-muted">{t("Pour les streams et tutos : les touches s'allument quand vous appuyez. Les touches sont seulement lues pour l'affichage : rien n'est enregistré ni envoyé.")}</p>
         <Gallery
           current={io.theme}
           items={INPUT_THEMES.map((t) => ({ id: t.id, label: t.label, hint: t.hint, preview: <InputPreview c={{ ...io, ...t.set }} /> }))}
@@ -193,81 +192,81 @@ export default function OverlaySettings() {
         <MyThemes {...themeProps("input")} />
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-4">
-            <Field label="Clavier">
+            <Field label={t("Clavier")}>
               <div className="grid grid-cols-2 gap-1.5">
                 {[
-                  { id: "movement", label: "Déplacements (ZQSD)" },
-                  { id: "60", label: "Clavier 60 %" },
-                  { id: "tkl", label: "Sans pavé (TKL)" },
-                  { id: "full", label: "Complet 100 %" },
+                  { id: "movement", label: t("Déplacements (ZQSD)") },
+                  { id: "60", label: t("Clavier 60 %") },
+                  { id: "tkl", label: t("Sans pavé (TKL)") },
+                  { id: "full", label: t("Complet 100 %") },
                 ].map((l) => (
                   <button key={l.id} onClick={() => setI((x) => { x.layout = l.id; })} className={`rounded-lg border px-3 py-2 text-sm ${io.layout === l.id ? "border-primary bg-primary/15" : "border-line hover:bg-white/5"}`}>{l.label}</button>
                 ))}
               </div>
             </Field>
-            <Field label="Format" hint="Les lettres suivent la disposition Windows (AZERTY, QWERTY…).">
+            <Field label={t("Format")} hint={t("Les lettres suivent la disposition Windows (AZERTY, QWERTY…).")}>
               <select value={io.iso ? "iso" : "ansi"} onChange={(e) => setI((x) => { x.iso = e.target.value === "iso"; })}>
-                <option value="iso">ISO (Europe : touche &lt; à gauche du W, grande touche Entrée)</option>
-                <option value="ansi">ANSI (États-Unis)</option>
+                <option value="iso">{t("ISO (Europe : touche < à gauche du W, grande touche Entrée)")}</option>
+                <option value="ansi">{t("ANSI (États-Unis)")}</option>
               </select>
             </Field>
             <div className="space-y-2">
-              <Toggle checked={io.show_keyboard} onChange={(v) => setI((x) => { x.show_keyboard = v; })} label="Afficher le clavier" />
-              <Toggle checked={io.show_mouse} onChange={(v) => setI((x) => { x.show_mouse = v; })} label={<span className="inline-flex items-center gap-1.5"><MousePointer2 size={13} />Afficher la souris (clics, molette, boutons latéraux)</span>} />
+              <Toggle checked={io.show_keyboard} onChange={(v) => setI((x) => { x.show_keyboard = v; })} label={t("Afficher le clavier")} />
+              <Toggle checked={io.show_mouse} onChange={(v) => setI((x) => { x.show_mouse = v; })} label={<span className="inline-flex items-center gap-1.5"><MousePointer2 size={13} />{t("Afficher la souris (clics, molette, boutons latéraux)")}</span>} />
             </div>
           </div>
           <div className="space-y-4">
-            <Field label="Position">
+            <Field label={t("Position")}>
               <div className="flex items-start gap-4">
                 <PositionPicker value={io.position} onChange={(v) => setI((x) => { x.position = v; })} />
                 <div className="flex-1 space-y-2">
-                  <Slider label="Décalage horizontal" value={io.offset_x} min={0} max={600} unit=" px" onChange={(v) => setI((x) => { x.offset_x = v; })} />
-                  <Slider label="Décalage vertical" value={io.offset_y} min={0} max={600} unit=" px" onChange={(v) => setI((x) => { x.offset_y = v; })} />
+                  <Slider label={t("Décalage horizontal")} value={io.offset_x} min={0} max={600} unit=" px" onChange={(v) => setI((x) => { x.offset_x = v; })} />
+                  <Slider label={t("Décalage vertical")} value={io.offset_y} min={0} max={600} unit=" px" onChange={(v) => setI((x) => { x.offset_y = v; })} />
                 </div>
               </div>
             </Field>
             <div className="flex flex-wrap gap-5">
-              <Field label="Touches"><Color value={io.key_color} onChange={(v) => setI((x) => { x.key_color = v; })} /></Field>
-              <Field label="Touche appuyée"><Color value={io.pressed_color} onChange={(v) => setI((x) => { x.pressed_color = v; })} /></Field>
-              <Field label="Texte"><Color value={io.text_color} onChange={(v) => setI((x) => { x.text_color = v; })} /></Field>
-              <Field label="Police">
+              <Field label={t("Touches")}><Color value={io.key_color} onChange={(v) => setI((x) => { x.key_color = v; })} /></Field>
+              <Field label={t("Touche appuyée")}><Color value={io.pressed_color} onChange={(v) => setI((x) => { x.pressed_color = v; })} /></Field>
+              <Field label={t("Texte")}><Color value={io.text_color} onChange={(v) => setI((x) => { x.text_color = v; })} /></Field>
+              <Field label={t("Police")}>
                 <select value={io.font} onChange={(e) => setI((x) => { x.font = e.target.value; })}>{FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select>
               </Field>
-              <Field label="Effet RGB">
+              <Field label={t("Effet RGB")}>
                 <select value={io.rgb_mode} onChange={(e) => setI((x) => { x.rgb_mode = e.target.value; })}>
-                  <option value="off">Aucun</option>
-                  <option value="pressed">Touches appuyées en couleur</option>
-                  <option value="wave">Vague sur tout le clavier</option>
+                  <option value="off">{t("Aucun")}</option>
+                  <option value="pressed">{t("Touches appuyées en couleur")}</option>
+                  <option value="wave">{t("Vague sur tout le clavier")}</option>
                 </select>
               </Field>
             </div>
             <div className="space-y-2">
-              <Toggle checked={io.outline} onChange={(v) => setI((x) => { x.outline = v; })} label="Touches en contour (remplies seulement à l'appui)" />
-              <Toggle checked={io.rounded} onChange={(v) => setI((x) => { x.rounded = v; })} label="Coins arrondis" />
+              <Toggle checked={io.outline} onChange={(v) => setI((x) => { x.outline = v; })} label={t("Touches en contour (remplies seulement à l'appui)")} />
+              <Toggle checked={io.rounded} onChange={(v) => setI((x) => { x.rounded = v; })} label={t("Coins arrondis")} />
             </div>
-            <Slider label="Traînée après relâchement" value={io.fade_ms} min={0} max={1000} step={50} unit=" ms" onChange={(v) => setI((x) => { x.fade_ms = v; })} />
-            <Slider label="Taille" value={io.scale} min={50} max={200} unit=" %" onChange={(v) => setI((x) => { x.scale = v; })} />
-            <Slider label="Opacité" value={io.opacity} min={20} max={100} unit=" %" onChange={(v) => setI((x) => { x.opacity = v; })} />
+            <Slider label={t("Traînée après relâchement")} value={io.fade_ms} min={0} max={1000} step={50} unit=" ms" onChange={(v) => setI((x) => { x.fade_ms = v; })} />
+            <Slider label={t("Taille")} value={io.scale} min={50} max={200} unit=" %" onChange={(v) => setI((x) => { x.scale = v; })} />
+            <Slider label={t("Opacité")} value={io.opacity} min={20} max={100} unit=" %" onChange={(v) => setI((x) => { x.opacity = v; })} />
           </div>
         </div>
         <Advanced>
           <div className="grid gap-5 lg:grid-cols-2">
             <div className="space-y-4">
-              <Slider label="Espace entre les touches" value={io.key_gap} min={0} max={20} unit=" %" onChange={(v) => setI((x) => { x.key_gap = v; })} />
-              <Slider label="Taille du texte des touches" value={io.text_scale} min={50} max={200} unit=" %" onChange={(v) => setI((x) => { x.text_scale = v; })} />
-              <Toggle checked={io.show_labels} onChange={(v) => setI((x) => { x.show_labels = v; })} label="Afficher les lettres sur les touches" />
+              <Slider label={t("Espace entre les touches")} value={io.key_gap} min={0} max={20} unit=" %" onChange={(v) => setI((x) => { x.key_gap = v; })} />
+              <Slider label={t("Taille du texte des touches")} value={io.text_scale} min={50} max={200} unit=" %" onChange={(v) => setI((x) => { x.text_scale = v; })} />
+              <Toggle checked={io.show_labels} onChange={(v) => setI((x) => { x.show_labels = v; })} label={t("Afficher les lettres sur les touches")} />
             </div>
             <div className="flex flex-wrap gap-5">
-              <Field label="Bordure des touches">
+              <Field label={t("Bordure des touches")}>
                 <div className="flex items-center gap-2">
                   <Color value={io.border_color || "#FFFFFF"} onChange={(v) => setI((x) => { x.border_color = v; })} />
-                  {io.border_color && <button className="text-xs text-muted hover:text-fg" onClick={() => setI((x) => { x.border_color = ""; })}>aucune</button>}
+                  {io.border_color && <button className="text-xs text-muted hover:text-fg" onClick={() => setI((x) => { x.border_color = ""; })}>{t("aucune")}</button>}
                 </div>
               </Field>
-              <Field label="Corps de la souris">
+              <Field label={t("Corps de la souris")}>
                 <div className="flex items-center gap-2">
                   <Color value={io.mouse_color || io.key_color} onChange={(v) => setI((x) => { x.mouse_color = v; })} />
-                  {io.mouse_color && <button className="text-xs text-muted hover:text-fg" onClick={() => setI((x) => { x.mouse_color = ""; })}>comme les touches</button>}
+                  {io.mouse_color && <button className="text-xs text-muted hover:text-fg" onClick={() => setI((x) => { x.mouse_color = ""; })}>{t("comme les touches")}</button>}
                 </div>
               </Field>
             </div>
@@ -282,7 +281,7 @@ function Gallery({ items, current, onPick }: { items: { id: string; label: strin
   return (
     <div className="mb-5">
       <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-        <Palette size={12} />Thèmes {current === "custom" && <span className="normal-case tracking-normal">· personnalisé</span>}
+        <Palette size={12} />{t("Thèmes")}{" "}{current === "custom" && <span className="normal-case tracking-normal">{t("· personnalisé")}</span>}
       </div>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
         {items.map((t) => (
@@ -300,7 +299,7 @@ function Gallery({ items, current, onPick }: { items: { id: string; label: strin
 function Advanced({ children }: { children: React.ReactNode }) {
   return (
     <details className="mt-5 rounded-xl border border-line bg-panel2/30 p-3 [&_summary]:cursor-pointer">
-      <summary className="text-sm font-medium">Réglages avancés</summary>
+      <summary className="text-sm font-medium">{t("Réglages avancés")}</summary>
       <div className="mt-4">{children}</div>
     </details>
   );

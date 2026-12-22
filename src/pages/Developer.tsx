@@ -1,3 +1,4 @@
+import { locale } from "../lib/i18n";
 // Developer page (shown only on a PC that has the "developer" file in the data folder):
 // sums up the diagnostic reports people chose to post on the project's GitHub page.
 import { useMemo, useState } from "react";
@@ -72,7 +73,7 @@ export default function Developer() {
                 return (
                   <div key={r.number} className="rounded-xl border border-line bg-panel2/40 p-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="font-medium">#{r.number} · {r.report.gpu_name || r.report.gpu_vendor} <span className="text-xs text-muted">pilote {r.report.gpu_driver} · v{r.report.app_version} · {new Date(r.created_at).toLocaleDateString("fr-FR")} · {r.state === "open" ? "ouvert" : "fermé"}</span></span>
+                      <span className="font-medium">#{r.number} · {r.report.gpu_name || r.report.gpu_vendor} <span className="text-xs text-muted">pilote {r.report.gpu_driver} · v{r.report.app_version} · {new Date(r.created_at).toLocaleDateString(locale())} · {r.state === "open" ? "ouvert" : "fermé"}</span></span>
                       <Button small icon={<ExternalLink size={13} />} onClick={() => call("open_target", { target: r.url })}>GitHub</Button>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1">

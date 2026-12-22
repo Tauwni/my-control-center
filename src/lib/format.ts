@@ -1,17 +1,18 @@
+import { locale, currentLang } from "./i18n";
 export const NA = "—";
 
 export function num(v: number | null | undefined, digits = 0, unit = ""): string {
   if (v === null || v === undefined || Number.isNaN(v)) return NA;
-  return `${v.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })}${unit ? " " + unit : ""}`;
+  return `${v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })}${unit ? " " + unit : ""}`;
 }
 
 export function bytes(b: number | null | undefined, digits = 1): string {
   if (b === null || b === undefined) return NA;
-  const u = ["o", "Ko", "Mo", "Go", "To"];
+  const u = currentLang() === "fr" ? ["o", "Ko", "Mo", "Go", "To"] : ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
   let v = b;
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${v.toLocaleString("fr-FR", { maximumFractionDigits: i === 0 ? 0 : digits })} ${u[i]}`;
+  return `${v.toLocaleString(locale(), { maximumFractionDigits: i === 0 ? 0 : digits })} ${u[i]}`;
 }
 
 export function rate(bps: number | null | undefined): string {
@@ -29,11 +30,11 @@ export function duration(ms: number): string {
 }
 
 export function dateTime(ts: number): string {
-  return new Date(ts).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return new Date(ts).toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 export function time(ts: number): string {
-  return new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return new Date(ts).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 /** Color for a temperature value. */

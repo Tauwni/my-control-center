@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Play } from "lucide-react";
 import { imgSrc, type Game } from "../lib/api";
+import { t } from "../lib/i18n";
 
 /** Game cover, or icon + name on a neutral background when the store gives none. */
 export function GameArt({ g, className = "" }: { g: Game; className?: string }) {
@@ -21,7 +22,7 @@ export function GameArt({ g, className = "" }: { g: Game; className?: string }) 
 /** Round launch button placed over a cover (next to the cover button, never inside it). */
 export function PlayDot({ g, onPlay, className = "" }: { g: Game; onPlay: () => void; className?: string }) {
   return (
-    <button onClick={onPlay} aria-label={`Jouer à ${g.name}`} title={`Jouer à ${g.name}`} className={`grid h-12 w-12 place-items-center rounded-full bg-primary text-white opacity-0 shadow-lg transition duration-200 hover:scale-110 focus-visible:opacity-100 group-hover:opacity-100 ${className}`}>
+    <button onClick={onPlay} aria-label={t("Jouer à {0}", g.name)} title={t("Jouer à {0}", g.name)} className={`grid h-12 w-12 place-items-center rounded-full bg-primary text-white opacity-0 shadow-lg transition duration-200 hover:scale-110 focus-visible:opacity-100 group-hover:opacity-100 ${className}`}>
       <Play size={19} className="ml-0.5 fill-white" />
     </button>
   );

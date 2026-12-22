@@ -11,19 +11,20 @@ import { useRemembered, useScrollMemory } from "../lib/memory";
 import { call, type Game, type GameExtra } from "../lib/api";
 import { dateTime } from "../lib/format";
 import { useAction, useConfig, useLoad, useToast } from "../lib/store";
+import { t } from "../lib/i18n";
 
 /** The cover opens the game page, the round button launches the game: two buttons side by side. */
 function Cover({ g, running, onOpen, onPlay }: { g: Game; running: boolean; onOpen: () => void; onPlay: () => void }) {
   return (
     <div className="group relative aspect-[2/3] transition duration-200 hover:-translate-y-1">
-      <button data-cover={g.id} onClick={onOpen} title={`Ouvrir la fiche de ${g.name}`} className="relative block h-full w-full overflow-hidden rounded-2xl border border-line bg-panel2 text-left transition group-hover:border-white/30">
+      <button data-cover={g.id} onClick={onOpen} title={t("Ouvrir la fiche de {0}", g.name)} className="relative block h-full w-full overflow-hidden rounded-2xl border border-line bg-panel2 text-left transition group-hover:border-white/30">
         <GameArt g={g} className="h-full w-full" />
         <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-10 group-focus-within:pr-16 group-hover:pr-16">
           <span className="block truncate text-sm font-semibold">{g.name}</span>
           <span className="block truncate text-[11px] text-white/70">{g.platform}{g.category ? ` · ${g.category}` : ""}</span>
         </span>
-        {g.favorite && <Star size={16} aria-label="Favori" className="absolute right-2 top-2 fill-yellow-400 text-yellow-400" />}
-        {running && <span className="absolute left-2 top-2 rounded-md bg-ok px-2 py-0.5 text-[10px] font-bold text-black">En cours</span>}
+        {g.favorite && <Star size={16} aria-label={t("Favori")} className="absolute right-2 top-2 fill-yellow-400 text-yellow-400" />}
+        {running && <span className="absolute left-2 top-2 rounded-md bg-ok px-2 py-0.5 text-[10px] font-bold text-black">{t("En cours")}</span>}
       </button>
       {!running && <PlayDot g={g} onPlay={onPlay} className="absolute bottom-2.5 right-2.5" />}
     </div>
@@ -79,13 +80,13 @@ export default function GamingHub({ openId, onHome }: { openId?: string | null; 
     update((d) => {
       const id = `game-${g.id}`;
       if (d.automation.rules.some((r) => r.id === id)) return;
-      d.automation.rules.push({ id, name: `${g.name} : profil de jeu`, enabled: true, trigger: { kind: "game_start", game_id: g.id }, actions: [{ kind: "rgb_profile", value: "Gaming" }, { kind: "wallpaper_pause", value: "" }], restore_on_stop: true });
+      d.automation.rules.push({ id, name: t("{0} : profil de jeu", g.name), enabled: true, trigger: { kind: "game_start", game_id: g.id }, actions: [{ kind: "rgb_profile", value: "Gaming" }, { kind: "wallpaper_pause", value: "" }], restore_on_stop: true });
     });
-    push("ok", `Profil automatique créé pour ${g.name} : modifiez ses actions dans Automatisations.`);
+    push("ok", t("Profil automatique créé pour {0} : modifiez ses actions dans Automatisations.", g.name));
   };
 
   const pick = async (key: "exe" | "cover") => {
-    const r = await open({ multiple: false, filters: key === "exe" ? [{ name: "Programme", extensions: ["exe", "lnk", "bat", "url"] }] : [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp"] }] });
+    const r = await open({ multiple: false, filters: key === "exe" ? [{ name: t("Programme"), extensions: ["exe", "lnk", "bat", "url"] }] : [{ name: t("Image"), extensions: ["png", "jpg", "jpeg", "webp"] }] });
     if (typeof r === "string") setForm((f) => ({ ...f, [key]: r, name: key === "exe" && !f.name ? r.split(/[\\/]/).pop()!.replace(/\.\w+$/, "") : f.name }));
   };
 
@@ -97,7 +98,7 @@ export default function GamingHub({ openId, onHome }: { openId?: string | null; 
       <GamePage
         g={live}
         running={running.has(live.id)}
-        backLabel={openId ? "Accueil" : "Mes jeux"}
+        backLabel={openId ? t("Accueil") : t("Mes jeux")}
         onBack={() => morphCover(live.id, () => (openId ? onHome?.() : setSel(null)))}
         onPatch={(p) => patch(live.id, p)}
         onRule={() => createRule(live)}
@@ -109,18 +110,18 @@ export default function GamingHub({ openId, onHome }: { openId?: string | null; 
   return (
     <>
       <PageHeader
-        title="Mes jeux"
-        subtitle={`${games?.length ?? 0} jeux · Steam, Epic, Xbox, Ubisoft, EA, Battle.net, Riot, manuels`}
+        title={t("Mes jeux")}
+        subtitle={t("{0} jeux · Steam, Epic, Xbox, Ubisoft, EA, Battle.net, Riot, manuels", games?.length ?? 0)}
         icon={<Gamepad2 />}
         actions={
           <>
-            <Button icon={<RefreshCw size={15} />} busy={loading} onClick={refresh}>Rescanner</Button>
-            <Button kind="primary" icon={<Plus size={15} />} onClick={() => setAdding(true)}>Ajouter un jeu</Button>
+            <Button icon={<RefreshCw size={15} />} busy={loading} onClick={refresh}>{t("Rescanner")}</Button>
+            <Button kind="primary" icon={<Plus size={15} />} onClick={() => setAdding(true)}>{t("Ajouter un jeu")}</Button>
           </>
         }
       />
 
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "library", label: "Bibliothèque", icon: <LibraryBig size={14} /> }, { id: "perf", label: "Performances", icon: <BarChart3 size={14} /> }, { id: "overlay", label: "Overlay", icon: <Layers size={14} /> }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "library", label: t("Bibliothèque"), icon: <LibraryBig size={14} /> }, { id: "perf", label: t("Performances"), icon: <BarChart3 size={14} /> }, { id: "overlay", label: "Overlay", icon: <Layers size={14} /> }]} />
       {tab === "overlay" ? (
         <OverlaySettings />
       ) : tab === "perf" ? (
@@ -129,22 +130,22 @@ export default function GamingHub({ openId, onHome }: { openId?: string | null; 
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input type="text" aria-label="Rechercher un jeu" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} className="w-64 !pl-9" />
+          <input type="text" aria-label={t("Rechercher un jeu")} placeholder={t("Rechercher…")} value={q} onChange={(e) => setQ(e.target.value)} className="w-64 !pl-9" />
         </div>
-        <select aria-label="Plateforme" value={platform} onChange={(e) => setPlatform(e.target.value)}>
-          <option value="">Toutes les plateformes</option>
+        <select aria-label={t("Plateforme")} value={platform} onChange={(e) => setPlatform(e.target.value)}>
+          <option value="">{t("Toutes les plateformes")}</option>
           {platforms.map((p) => <option key={p}>{p}</option>)}
         </select>
-        <select aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-          <option value="name">Nom</option>
-          <option value="recent">Joués récemment</option>
-          <option value="time">Temps de jeu</option>
+        <select aria-label={t("Trier par")} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="name">{t("Nom")}</option>
+          <option value="recent">{t("Joués récemment")}</option>
+          <option value="time">{t("Temps de jeu")}</option>
         </select>
-        <Button kind={onlyFav ? "primary" : "soft"} icon={<Heart size={15} />} onClick={() => setOnlyFav(!onlyFav)}>Favoris</Button>
+        <Button kind={onlyFav ? "primary" : "soft"} icon={<Heart size={15} />} onClick={() => setOnlyFav(!onlyFav)}>{t("Favoris")}</Button>
       </div>
 
       {list.length === 0 ? (
-        <Empty title={loading ? "Recherche des jeux…" : "Aucun jeu"} icon={<Gamepad2 size={32} />} />
+        <Empty title={loading ? t("Recherche des jeux…") : t("Aucun jeu")} icon={<Gamepad2 size={32} />} />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4">
           {list.map((g) => <Cover key={g.id} g={g} running={running.has(g.id)} onOpen={() => morphCover(g.id, () => setSel(g))} onPlay={() => launchGame(g)} />)}
@@ -152,7 +153,7 @@ export default function GamingHub({ openId, onHome }: { openId?: string | null; 
       )}
 
       {(extra?.launches.length ?? 0) > 0 && (
-        <Card className="mt-6" title="Historique de lancement">
+        <Card className="mt-6" title={t("Historique de lancement")}>
           <div className="grid grid-cols-1 gap-1 text-sm md:grid-cols-2">
             {extra!.launches.slice(0, 10).map(([ts, , name], i) => (
               <div key={i} className="flex justify-between rounded-lg bg-panel2/40 px-3 py-1.5"><span>{name}</span><span className="text-muted">{dateTime(ts)}</span></div>
@@ -163,26 +164,26 @@ export default function GamingHub({ openId, onHome }: { openId?: string | null; 
 
       </>)}
 
-      <Modal open={adding} onClose={() => setAdding(false)} title="Ajouter un jeu manuellement">
+      <Modal open={adding} onClose={() => setAdding(false)} title={t("Ajouter un jeu manuellement")}>
         <div className="space-y-3">
-          <Field label="Exécutable">
-            <div className="flex gap-2"><input type="text" className="flex-1" value={form.exe} onChange={(e) => setForm({ ...form, exe: e.target.value })} /><Button onClick={() => pick("exe")}>Parcourir</Button></div>
+          <Field label={t("Exécutable")}>
+            <div className="flex gap-2"><input type="text" className="flex-1" value={form.exe} onChange={(e) => setForm({ ...form, exe: e.target.value })} /><Button onClick={() => pick("exe")}>{t("Parcourir")}</Button></div>
           </Field>
-          <Field label="Nom"><input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-          <Field label="Arguments (optionnel)"><input type="text" value={form.args} onChange={(e) => setForm({ ...form, args: e.target.value })} /></Field>
-          <Field label="Jaquette (optionnel)">
-            <div className="flex gap-2"><input type="text" className="flex-1" value={form.cover} onChange={(e) => setForm({ ...form, cover: e.target.value })} /><Button onClick={() => pick("cover")}>Parcourir</Button></div>
+          <Field label={t("Nom")}><input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label={t("Arguments (optionnel)")}><input type="text" value={form.args} onChange={(e) => setForm({ ...form, args: e.target.value })} /></Field>
+          <Field label={t("Jaquette (optionnel)")}>
+            <div className="flex gap-2"><input type="text" className="flex-1" value={form.cover} onChange={(e) => setForm({ ...form, cover: e.target.value })} /><Button onClick={() => pick("cover")}>{t("Parcourir")}</Button></div>
           </Field>
-          <Field label="Catégorie (optionnel)"><input type="text" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></Field>
+          <Field label={t("Catégorie (optionnel)")}><input type="text" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></Field>
           <div className="flex justify-end gap-2 pt-2">
-            <Button kind="ghost" onClick={() => setAdding(false)}>Annuler</Button>
-            <Button kind="primary" disabled={!form.exe || !form.name} onClick={() => run("add", () => call("game_add_manual", form), () => `${form.name} ajouté`).then(async () => {
+            <Button kind="ghost" onClick={() => setAdding(false)}>{t("Annuler")}</Button>
+            <Button kind="primary" disabled={!form.exe || !form.name} onClick={() => run("add", () => call("game_add_manual", form), () => t("{0} ajouté", form.name)).then(async () => {
               const c = await call<typeof cfg>("get_config");
               if (c) update((d) => { d.games.manual = c.games.manual; });
               setAdding(false);
               setForm({ name: "", exe: "", args: "", cover: "", category: "" });
               refresh();
-            })}>Ajouter</Button>
+            })}>{t("Ajouter")}</Button>
           </div>
         </div>
       </Modal>

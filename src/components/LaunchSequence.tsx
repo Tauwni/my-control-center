@@ -7,6 +7,7 @@ import { isTauri, type Game } from "../lib/api";
 import { LAUNCH, type LaunchNews } from "../lib/launch";
 import { GameArt } from "./GameArt";
 import { Button } from "./ui";
+import { t } from "../lib/i18n";
 
 interface State { g: Game; at: number; sent?: string; error?: string; amd?: { ok: boolean; text: string }; running?: boolean; slow?: boolean }
 
@@ -62,23 +63,23 @@ export function LaunchSequence() {
 
   if (!s) return null;
   return (
-    <div className="launch-bg fixed inset-0 z-[70] grid place-items-center overflow-hidden bg-bg/95" role="dialog" aria-label={`Lancement de ${s.g.name}`}>
+    <div className="launch-bg fixed inset-0 z-[70] grid place-items-center overflow-hidden bg-bg/95" role="dialog" aria-label={t("Lancement de {0}", s.g.name)}>
       <div className="flex items-center gap-9 px-10">
         <div className="launch-cover w-48 shrink-0 overflow-hidden rounded-2xl border border-white/15 shadow-2xl"><GameArt g={s.g} className="aspect-[2/3] w-full" /></div>
         <div className="w-[360px]">
           <h2 className="font-display text-3xl font-bold leading-tight">{s.g.name}</h2>
           <ul className="mt-5 space-y-3" aria-live="polite">
             {s.amd && <Step kind={s.amd.ok ? "ok" : "bad"}>{s.amd.text}</Step>}
-            {s.error ? <Step kind="bad"><b>Lancement impossible.</b> {s.error}</Step>
-              : simulated ? <Step kind="sim">Mode simulation : le jeu n'a pas été lancé.</Step>
+            {s.error ? <Step kind="bad"><b>{t("Lancement impossible.")}</b> {s.error}</Step>
+              : simulated ? <Step kind="sim">{t("Mode simulation : le jeu n'a pas été lancé.")}</Step>
               : s.sent ? <Step kind="ok">{s.sent}</Step>
-              : <Step kind="wait">Envoi de la demande…</Step>}
-            {s.running && <Step kind="ok">Jeu lancé</Step>}
+              : <Step kind="wait">{t("Envoi de la demande…")}</Step>}
+            {s.running && <Step kind="ok">{t("Jeu lancé")}</Step>}
             {!s.error && !simulated && s.sent && !s.running && (
-              <Step kind="wait">{s.slow ? `Le jeu n'est pas encore détecté. ${s.g.direct_launch ? "" : `${s.g.platform} fait peut-être une mise à jour.`}` : "En attente du jeu…"}</Step>
+              <Step kind="wait">{s.slow ? t("Le jeu n'est pas encore détecté. {0}", s.g.direct_launch ? "" : t("{0} fait peut-être une mise à jour.", s.g.platform)) : t("En attente du jeu…")}</Step>
             )}
           </ul>
-          <div ref={hide} className="mt-7"><Button onClick={() => setS(null)}>{failed ? "Fermer" : "Masquer"}</Button></div>
+          <div ref={hide} className="mt-7"><Button onClick={() => setS(null)}>{failed ? t("Fermer") : t("Masquer")}</Button></div>
         </div>
       </div>
     </div>

@@ -6,20 +6,21 @@ import { Eraser, RefreshCw } from "lucide-react";
 import { Button, Confirm, Notice, Toggle } from "./ui";
 import { call, type AdlxSetting, type AdlxStatus, type AmdSet } from "../lib/api";
 import { useAction, useLoad } from "../lib/store";
+import { t } from "../lib/i18n";
 
 export const AMD_META: Record<string, { label: string; text: string; value?: string; value2?: string; unit?: string }> = {
-  anti_lag: { label: "Anti-Lag", text: "Réduit le délai entre votre souris ou manette et l'image. Idéal en jeu compétitif." },
-  boost: { label: "Radeon Boost", text: "Baisse un peu la résolution seulement pendant les mouvements rapides : plus de FPS quand ça bouge.", value: "Résolution minimale", unit: " %" },
-  chill: { label: "Radeon Chill", text: "Baisse les FPS quand vous bougez peu : la carte chauffe et consomme moins.", value: "FPS maximum", value2: "FPS minimum" },
-  sharpening: { label: "Netteté de l'image (RIS)", text: "Rend l'image plus nette, utile avec le FSR ou une résolution réduite.", value: "Netteté", unit: " %" },
-  rsr: { label: "Radeon Super Resolution", text: "Agrandit l'image d'un jeu lancé en plus basse résolution (plein écran) : plus de FPS.", value: "Netteté", unit: " %" },
-  afmf: { label: "Fluid Motion Frames (AFMF)", text: "Le pilote ajoute des images intermédiaires : plus de FPS affichés, un peu plus de latence. À couper si le jeu plante." },
-  frtc: { label: "Limiteur de FPS", text: "Plafonne les FPS : moins de chaleur et de bruit, image plus régulière.", value: "FPS cible", unit: " FPS" },
-  enhanced_sync: { label: "Enhanced Sync", text: "Évite les déchirures de l'image avec moins de latence que la synchro verticale classique." },
-  vsync: { label: "Synchro verticale", text: "Aligne les images sur l'écran : pas de déchirure, mais un peu plus de latence." },
+  anti_lag: { label: "Anti-Lag", text: t("Réduit le délai entre votre souris ou manette et l'image. Idéal en jeu compétitif.") },
+  boost: { label: "Radeon Boost", text: t("Baisse un peu la résolution seulement pendant les mouvements rapides : plus de FPS quand ça bouge."), value: t("Résolution minimale"), unit: " %" },
+  chill: { label: "Radeon Chill", text: t("Baisse les FPS quand vous bougez peu : la carte chauffe et consomme moins."), value: t("FPS maximum"), value2: t("FPS minimum") },
+  sharpening: { label: t("Netteté de l'image (RIS)"), text: t("Rend l'image plus nette, utile avec le FSR ou une résolution réduite."), value: t("Netteté"), unit: " %" },
+  rsr: { label: "Radeon Super Resolution", text: t("Agrandit l'image d'un jeu lancé en plus basse résolution (plein écran) : plus de FPS."), value: t("Netteté"), unit: " %" },
+  afmf: { label: "Fluid Motion Frames (AFMF)", text: t("Le pilote ajoute des images intermédiaires : plus de FPS affichés, un peu plus de latence. À couper si le jeu plante.") },
+  frtc: { label: t("Limiteur de FPS"), text: t("Plafonne les FPS : moins de chaleur et de bruit, image plus régulière."), value: t("FPS cible"), unit: " FPS" },
+  enhanced_sync: { label: "Enhanced Sync", text: t("Évite les déchirures de l'image avec moins de latence que la synchro verticale classique.") },
+  vsync: { label: t("Synchro verticale"), text: t("Aligne les images sur l'écran : pas de déchirure, mais un peu plus de latence.") },
 };
 const ORDER = ["anti_lag", "afmf", "boost", "rsr", "sharpening", "frtc", "chill", "enhanced_sync", "vsync"];
-const VSYNC = ["Toujours désactivée", "Désactivée, sauf si le jeu la demande", "Activée, sauf si le jeu la refuse", "Toujours activée"];
+const VSYNC = [t("Toujours désactivée"), t("Désactivée, sauf si le jeu la demande"), t("Activée, sauf si le jeu la refuse"), t("Toujours activée")];
 
 /** Slider that only reports its value when released (one driver call, not fifty). */
 function CommitSlider({ label, value, min, max, step, unit, onCommit, disabled }: { label: string; value: number; min: number; max: number; step: number; unit?: string; onCommit: (v: number) => void; disabled?: boolean }) {
@@ -41,7 +42,7 @@ function Row({ s, children, right }: { s: AdlxSetting; children?: React.ReactNod
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="font-medium">{m?.label ?? s.id}</div>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted">{s.supported ? m?.text : "Non disponible sur ce GPU / pilote."}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted">{s.supported ? m?.text : t("Non disponible sur ce GPU / pilote.")}</p>
         </div>
         <div className="shrink-0">{right}</div>
       </div>
@@ -60,8 +61,8 @@ export function AmdLive() {
   const { run, busy } = useAction();
   const [list, setList] = useState<AdlxSetting[]>([]);
   useEffect(() => setList(st?.settings ?? []), [st]);
-  if (!st) return <p className="text-sm text-muted">Lecture des réglages AMD…</p>;
-  if (!st.available) return <Notice kind="warn" title="Réglages AMD indisponibles">{st.error}</Notice>;
+  if (!st) return <p className="text-sm text-muted">{t("Lecture des réglages AMD…")}</p>;
+  if (!st.available) return <Notice kind="warn" title={t("Réglages AMD indisponibles")}>{st.error}</Notice>;
 
   const set = (id: string, field: string, value: number) =>
     run("a:" + id, () => call<AdlxSetting>("adlx_set", { id, field, value }), () => undefined).then((r) => {
@@ -73,12 +74,12 @@ export function AmdLive() {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <span>Réglages globaux de {st.gpu} — appliqués tout de suite, comme dans AMD Software (Graphiques). SDK ADLX {st.version}.</span>
+        <span>{t("Réglages globaux de {0} — appliqués tout de suite, comme dans AMD Software (Graphiques). SDK ADLX {1}.", st.gpu, st.version)}</span>
         <div className="flex gap-2">
-          <Confirm text="Vider le cache de shaders AMD ? Les jeux le reconstruisent au prochain lancement (premier chargement plus long). Utile après des plantages." onConfirm={() => run("shader", () => call<string>("adlx_reset_shader_cache"))}>
-            {(o) => <Button small kind="ghost" icon={<Eraser size={13} />} busy={busy === "shader"} onClick={o}>Vider le cache de shaders</Button>}
+          <Confirm text={t("Vider le cache de shaders AMD ? Les jeux le reconstruisent au prochain lancement (premier chargement plus long). Utile après des plantages.")} onConfirm={() => run("shader", () => call<string>("adlx_reset_shader_cache"))}>
+            {(o) => <Button small kind="ghost" icon={<Eraser size={13} />} busy={busy === "shader"} onClick={o}>{t("Vider le cache de shaders")}</Button>}
           </Confirm>
-          <Button small kind="ghost" icon={<RefreshCw size={13} />} busy={loading} onClick={reload}>Relire</Button>
+          <Button small kind="ghost" icon={<RefreshCw size={13} />} busy={loading} onClick={reload}>{t("Relire")}</Button>
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
@@ -97,8 +98,8 @@ export function AmdLive() {
             <Row key={s.id} s={s} right={<Toggle name={m.label} checked={s.enabled} disabled={!s.supported || b} onChange={(v) => set(s.id, "enabled", v ? 1 : 0)} />}>
               {s.supported && s.enabled && s.id === "anti_lag" && s.value != null && (
                 <select value={s.value} onChange={(e) => set("anti_lag", "value", Number(e.target.value))}>
-                  <option value={0}>Anti-Lag</option>
-                  <option value={1}>Anti-Lag 2 (jeux compatibles)</option>
+                  <option value={0}>{t("Anti-Lag")}</option>
+                  <option value={1}>{t("Anti-Lag 2 (jeux compatibles)")}</option>
                 </select>
               )}
               {s.supported && s.enabled && m.value && s.value != null && (
@@ -111,7 +112,7 @@ export function AmdLive() {
           );
         })}
       </div>
-      <p className="mt-3 text-xs text-muted">Certaines options s'excluent (ex. Chill, Boost et Anti-Lag) : le pilote refuse ou en coupe une autre, et la carte affiche alors l'état réel.</p>
+      <p className="mt-3 text-xs text-muted">{t("Certaines options s'excluent (ex. Chill, Boost et Anti-Lag) : le pilote refuse ou en coupe une autre, et la carte affiche alors l'état réel.")}</p>
     </div>
   );
 }
@@ -119,8 +120,8 @@ export function AmdLive() {
 /** Per-game overrides: "global" (unchanged) / on / off + values. */
 export function AmdGameOverrides({ value, onChange }: { value: AmdSet[]; onChange: (v: AmdSet[]) => void }) {
   const [st] = useAdlx();
-  if (!st) return <p className="text-sm text-muted">Lecture des réglages AMD…</p>;
-  if (!st.available) return <Notice kind="warn" title="Réglages AMD indisponibles">{st.error}</Notice>;
+  if (!st) return <p className="text-sm text-muted">{t("Lecture des réglages AMD…")}</p>;
+  if (!st.available) return <Notice kind="warn" title={t("Réglages AMD indisponibles")}>{st.error}</Notice>;
   const get = (id: string, field: string) => value.find((x) => x.id === id && x.field === field)?.value;
   const put = (id: string, field: string, v: number | undefined) => {
     const rest = value.filter((x) => !(x.id === id && x.field === field));
@@ -149,7 +150,7 @@ export function AmdGameOverrides({ value, onChange }: { value: AmdSet[]; onChang
             s={s}
             right={
               <div className="flex overflow-hidden rounded-lg border border-line text-xs">
-                {[["global", `Global (${s.enabled ? "activé" : "désactivé"})`], ["on", "Activé"], ["off", "Désactivé"]].map(([k, t]) => (
+                {[["global", `Global (${s.enabled ? t("activé") : t("désactivé")})`], ["on", t("Activé")], ["off", t("Désactivé")]].map(([k, t]) => (
                   <button key={k} aria-pressed={mode === k} onClick={() => setState(s, k)} className={`px-2.5 py-1.5 ${mode === k ? "bg-primary/25 text-fg" : "text-muted hover:bg-white/5"}`}>{t}</button>
                 ))}
               </div>

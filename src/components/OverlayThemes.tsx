@@ -1,5 +1,6 @@
 // Ready-made looks for the overlays, with a small live preview of each.
 import type { InputOverlayCfg, OverlayCfg } from "../lib/api";
+import { t } from "../lib/i18n";
 
 export type StatsTheme = { id: string; label: string; hint: string; set: Partial<OverlayCfg> };
 export type InputTheme = { id: string; label: string; hint: string; set: Partial<InputOverlayCfg> };
@@ -7,27 +8,27 @@ export type InputTheme = { id: string; label: string; hint: string; set: Partial
 const FULL = ["fps", "frametime", "gpu_load", "gpu_temp", "cpu_load", "cpu_temp", "ram", "time"];
 
 export const STATS_THEMES: StatsTheme[] = [
-  { id: "gaming", label: "Gaming", hint: "Fond sombre, libellés rouges", set: { label_color: "#FF3B5C", color: "#FFFFFF", background: true, border: false, rgb_mode: "off", font: "Segoe UI", font_size: 15, layout: "vertical", opacity: 85 } },
-  { id: "osd", label: "OSD classique", hint: "Le look des moniteurs de jeu : orange et blanc, sans fond", set: { label_color: "#FF9F1A", color: "#FFFFFF", background: false, border: false, rgb_mode: "off", font: "Verdana", font_size: 14, layout: "vertical", opacity: 100 } },
-  { id: "fps", label: "Compteur FPS", hint: "Juste les FPS, gros et jaunes, dans un coin", set: { items: ["fps"], label_color: "#FFE600", color: "#FFE600", background: false, border: false, rgb_mode: "off", font: "Impact", font_size: 30, layout: "horizontal", opacity: 100, position: "top_right" } },
-  { id: "bar", label: "Barre d'infos", hint: "Tout sur une ligne en haut de l'écran", set: { items: FULL, label_color: "#8B93A7", color: "#FFFFFF", background: true, border: false, rgb_mode: "off", font: "Segoe UI", font_size: 13, layout: "horizontal", opacity: 85, position: "top_center" } },
-  { id: "rgb", label: "RGB", hint: "Arc-en-ciel animé avec cadre", set: { background: true, border: true, rgb_mode: "all", font: "Bahnschrift", font_size: 16, layout: "vertical", opacity: 90 } },
-  { id: "rgb_soft", label: "RGB discret", hint: "Seuls les libellés changent de couleur", set: { label_color: "#FFFFFF", color: "#FFFFFF", background: false, border: false, rgb_mode: "labels", font: "Bahnschrift", font_size: 15, layout: "vertical", opacity: 100 } },
-  { id: "neon", label: "Néon", hint: "Cyan et rose avec cadre lumineux", set: { label_color: "#00E5FF", color: "#FF2BD6", background: true, border: true, rgb_mode: "off", font: "Bahnschrift", font_size: 16, layout: "vertical", opacity: 90 } },
-  { id: "esport", label: "Esport", hint: "Blanc et or, police épaisse", set: { label_color: "#FFFFFF", color: "#FFD400", background: true, border: true, rgb_mode: "off", font: "Arial Black", font_size: 14, layout: "vertical", opacity: 90 } },
-  { id: "terminal", label: "Terminal", hint: "Vert sur noir, police de code", set: { label_color: "#00FF66", color: "#C8FFD0", background: true, border: true, rgb_mode: "off", font: "Consolas", font_size: 14, layout: "vertical", opacity: 90 } },
-  { id: "stealth", label: "Discret", hint: "Petit, gris et transparent", set: { label_color: "#9AA3B2", color: "#FFFFFF", background: false, border: false, rgb_mode: "off", font: "Segoe UI", font_size: 12, layout: "vertical", opacity: 70 } },
+  { id: "gaming", label: "Gaming", hint: t("Fond sombre, libellés rouges"), set: { label_color: "#FF3B5C", color: "#FFFFFF", background: true, border: false, rgb_mode: "off", font: "Segoe UI", font_size: 15, layout: "vertical", opacity: 85 } },
+  { id: "osd", label: t("OSD classique"), hint: t("Le look des moniteurs de jeu : orange et blanc, sans fond"), set: { label_color: "#FF9F1A", color: "#FFFFFF", background: false, border: false, rgb_mode: "off", font: "Verdana", font_size: 14, layout: "vertical", opacity: 100 } },
+  { id: "fps", label: t("Compteur FPS"), hint: t("Juste les FPS, gros et jaunes, dans un coin"), set: { items: ["fps"], label_color: "#FFE600", color: "#FFE600", background: false, border: false, rgb_mode: "off", font: "Impact", font_size: 30, layout: "horizontal", opacity: 100, position: "top_right" } },
+  { id: "bar", label: t("Barre d'infos"), hint: t("Tout sur une ligne en haut de l'écran"), set: { items: FULL, label_color: "#8B93A7", color: "#FFFFFF", background: true, border: false, rgb_mode: "off", font: "Segoe UI", font_size: 13, layout: "horizontal", opacity: 85, position: "top_center" } },
+  { id: "rgb", label: "RGB", hint: t("Arc-en-ciel animé avec cadre"), set: { background: true, border: true, rgb_mode: "all", font: "Bahnschrift", font_size: 16, layout: "vertical", opacity: 90 } },
+  { id: "rgb_soft", label: t("RGB discret"), hint: t("Seuls les libellés changent de couleur"), set: { label_color: "#FFFFFF", color: "#FFFFFF", background: false, border: false, rgb_mode: "labels", font: "Bahnschrift", font_size: 15, layout: "vertical", opacity: 100 } },
+  { id: "neon", label: t("Néon"), hint: t("Cyan et rose avec cadre lumineux"), set: { label_color: "#00E5FF", color: "#FF2BD6", background: true, border: true, rgb_mode: "off", font: "Bahnschrift", font_size: 16, layout: "vertical", opacity: 90 } },
+  { id: "esport", label: "Esport", hint: t("Blanc et or, police épaisse"), set: { label_color: "#FFFFFF", color: "#FFD400", background: true, border: true, rgb_mode: "off", font: "Arial Black", font_size: 14, layout: "vertical", opacity: 90 } },
+  { id: "terminal", label: "Terminal", hint: t("Vert sur noir, police de code"), set: { label_color: "#00FF66", color: "#C8FFD0", background: true, border: true, rgb_mode: "off", font: "Consolas", font_size: 14, layout: "vertical", opacity: 90 } },
+  { id: "stealth", label: t("Discret"), hint: t("Petit, gris et transparent"), set: { label_color: "#9AA3B2", color: "#FFFFFF", background: false, border: false, rgb_mode: "off", font: "Segoe UI", font_size: 12, layout: "vertical", opacity: 70 } },
 ];
 
 export const INPUT_THEMES: InputTheme[] = [
-  { id: "dark", label: "Sombre", hint: "Touches sombres, rouge à l'appui", set: { key_color: "#1E2230", pressed_color: "#FF3B5C", text_color: "#FFFFFF", rgb_mode: "off", outline: false, fade_ms: 0, rounded: true, font: "Segoe UI", opacity: 85 } },
-  { id: "rgb_wave", label: "RGB vague", hint: "Tout le clavier en arc-en-ciel animé", set: { key_color: "#101218", pressed_color: "#FFFFFF", text_color: "#FFFFFF", rgb_mode: "wave", outline: false, fade_ms: 250, rounded: true, font: "Bahnschrift", opacity: 90 } },
-  { id: "rgb_keys", label: "RGB touches", hint: "Chaque touche appuyée prend une couleur", set: { key_color: "#1E2230", pressed_color: "#FF3B5C", text_color: "#FFFFFF", rgb_mode: "pressed", outline: false, fade_ms: 300, rounded: true, font: "Bahnschrift", opacity: 85 } },
-  { id: "neon", label: "Contour néon", hint: "Touches en contour cyan, remplies à l'appui", set: { key_color: "#00E5FF", pressed_color: "#00E5FF", text_color: "#E6FCFF", rgb_mode: "off", outline: true, fade_ms: 200, rounded: true, font: "Bahnschrift", opacity: 95 } },
-  { id: "trail", label: "Traînée", hint: "La touche reste allumée un instant après", set: { key_color: "#1A1A1A", pressed_color: "#FF6A00", text_color: "#FFFFFF", rgb_mode: "off", outline: false, fade_ms: 450, rounded: true, font: "Segoe UI", opacity: 85 } },
-  { id: "light", label: "Clair", hint: "Touches blanches, bleu à l'appui", set: { key_color: "#E9ECF2", pressed_color: "#2F7BFF", text_color: "#111111", rgb_mode: "off", outline: false, fade_ms: 0, rounded: true, font: "Segoe UI", opacity: 90 } },
-  { id: "minimal", label: "Minimal", hint: "Contours blancs fins, transparent", set: { key_color: "#FFFFFF", pressed_color: "#FFFFFF", text_color: "#FFFFFF", rgb_mode: "off", outline: true, fade_ms: 120, rounded: false, font: "Segoe UI", opacity: 70 } },
-  { id: "retro", label: "Rétro", hint: "Touches carrées crème et ambre", set: { key_color: "#3A2F28", pressed_color: "#F2B33D", text_color: "#F5E6C8", rgb_mode: "off", outline: false, fade_ms: 150, rounded: false, font: "Consolas", opacity: 90 } },
+  { id: "dark", label: t("Sombre"), hint: t("Touches sombres, rouge à l'appui"), set: { key_color: "#1E2230", pressed_color: "#FF3B5C", text_color: "#FFFFFF", rgb_mode: "off", outline: false, fade_ms: 0, rounded: true, font: "Segoe UI", opacity: 85 } },
+  { id: "rgb_wave", label: t("RGB vague"), hint: t("Tout le clavier en arc-en-ciel animé"), set: { key_color: "#101218", pressed_color: "#FFFFFF", text_color: "#FFFFFF", rgb_mode: "wave", outline: false, fade_ms: 250, rounded: true, font: "Bahnschrift", opacity: 90 } },
+  { id: "rgb_keys", label: t("RGB touches"), hint: t("Chaque touche appuyée prend une couleur"), set: { key_color: "#1E2230", pressed_color: "#FF3B5C", text_color: "#FFFFFF", rgb_mode: "pressed", outline: false, fade_ms: 300, rounded: true, font: "Bahnschrift", opacity: 85 } },
+  { id: "neon", label: t("Contour néon"), hint: t("Touches en contour cyan, remplies à l'appui"), set: { key_color: "#00E5FF", pressed_color: "#00E5FF", text_color: "#E6FCFF", rgb_mode: "off", outline: true, fade_ms: 200, rounded: true, font: "Bahnschrift", opacity: 95 } },
+  { id: "trail", label: t("Traînée"), hint: t("La touche reste allumée un instant après"), set: { key_color: "#1A1A1A", pressed_color: "#FF6A00", text_color: "#FFFFFF", rgb_mode: "off", outline: false, fade_ms: 450, rounded: true, font: "Segoe UI", opacity: 85 } },
+  { id: "light", label: t("Clair"), hint: t("Touches blanches, bleu à l'appui"), set: { key_color: "#E9ECF2", pressed_color: "#2F7BFF", text_color: "#111111", rgb_mode: "off", outline: false, fade_ms: 0, rounded: true, font: "Segoe UI", opacity: 90 } },
+  { id: "minimal", label: "Minimal", hint: t("Contours blancs fins, transparent"), set: { key_color: "#FFFFFF", pressed_color: "#FFFFFF", text_color: "#FFFFFF", rgb_mode: "off", outline: true, fade_ms: 120, rounded: false, font: "Segoe UI", opacity: 70 } },
+  { id: "retro", label: t("Rétro"), hint: t("Touches carrées crème et ambre"), set: { key_color: "#3A2F28", pressed_color: "#F2B33D", text_color: "#F5E6C8", rgb_mode: "off", outline: false, fade_ms: 150, rounded: false, font: "Consolas", opacity: 90 } },
 ];
 
 const RAINBOW = "linear-gradient(90deg,#ff3b3b,#ffb000,#3bff6a,#00c8ff,#b43bff,#ff3b3b)";

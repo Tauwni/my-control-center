@@ -16,6 +16,7 @@ import { splashReady } from "./lib/splash";
 import { scroller } from "./lib/memory";
 import { FirstRun } from "./components/Setup";
 import { UpdateBanner } from "./components/Updates";
+import { t as tx } from "./lib/i18n";
 
 // read from the disk when first opened: the start only needs the games
 const NvidiaCenter = lazy(() => import("./pages/NvidiaCenter"));
@@ -37,26 +38,26 @@ export type PageId = "home" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" 
 
 type NavItem = { id: PageId; label: string; icon: ReactNode };
 const NAV: { group: string; items: NavItem[] }[] = [
-  { group: "Jeux", items: [
-    { id: "home", label: "Accueil", icon: <House size={18} /> },
-    { id: "gaming", label: "Mes jeux", icon: <Gamepad2 size={18} /> },
+  { group: tx("Jeux"), items: [
+    { id: "home", label: tx("Accueil"), icon: <House size={18} /> },
+    { id: "gaming", label: tx("Mes jeux"), icon: <Gamepad2 size={18} /> },
     { id: "playstation", label: "PlayStation", icon: <PsIcon /> },
   ] },
   { group: "PC", items: [
-    { id: "hardware", label: "Matériel", icon: <Cpu size={18} /> },
-    { id: "cooling", label: "Ventilation", icon: <Fan size={18} /> },
-    { id: "amd", label: "Carte AMD", icon: <Zap size={18} /> },
+    { id: "hardware", label: tx("Matériel"), icon: <Cpu size={18} /> },
+    { id: "cooling", label: tx("Ventilation"), icon: <Fan size={18} /> },
+    { id: "amd", label: tx("Carte AMD"), icon: <Zap size={18} /> },
     { id: "windows", label: "Windows", icon: <Monitor size={18} /> },
-    { id: "power", label: "Consommation", icon: <PlugZap size={18} /> },
-    { id: "stats", label: "Statistiques", icon: <Activity size={18} /> },
+    { id: "power", label: tx("Consommation"), icon: <PlugZap size={18} /> },
+    { id: "stats", label: tx("Statistiques"), icon: <Activity size={18} /> },
   ] },
-  { group: "Ambiance", items: [
-    { id: "rgb", label: "Éclairage RGB", icon: <Palette size={18} /> },
-    { id: "wallpaper", label: "Fonds d'écran", icon: <Image size={18} /> },
+  { group: tx("Ambiance"), items: [
+    { id: "rgb", label: tx("Éclairage RGB"), icon: <Palette size={18} /> },
+    { id: "wallpaper", label: tx("Fonds d'écran"), icon: <Image size={18} /> },
   ] },
-  { group: "Réglages", items: [
-    { id: "automation", label: "Automatisations", icon: <Bot size={18} /> },
-    { id: "settings", label: "Paramètres", icon: <SettingsIcon size={18} /> },
+  { group: tx("Réglages"), items: [
+    { id: "automation", label: tx("Automatisations"), icon: <Bot size={18} /> },
+    { id: "settings", label: tx("Paramètres"), icon: <SettingsIcon size={18} /> },
   ] },
 ];
 
@@ -85,9 +86,9 @@ function TitleBar({ title }: { title: string }) {
     <div className="flex h-9 shrink-0 select-none items-stretch border-b border-line bg-black/30" data-tauri-drag-region>
       <div className="pointer-events-none flex items-center px-4 text-xs text-muted" data-tauri-drag-region>{title}</div>
       <div className="flex-1" data-tauri-drag-region />
-      <button className={btn} title="Réduire" onClick={act((w) => w.minimize())}><Minus size={15} /></button>
-      <button className={btn} title={max ? "Restaurer" : "Agrandir"} onClick={act((w) => w.toggleMaximize())}>{max ? <Copy size={13} className="-scale-x-100" /> : <Square size={13} />}</button>
-      <button className={`${btn} hover:!bg-red-600 hover:!text-white`} title="Fermer" onClick={act((w) => w.close())}><X size={16} /></button>
+      <button className={btn} title={tx("Réduire")} onClick={act((w) => w.minimize())}><Minus size={15} /></button>
+      <button className={btn} title={max ? tx("Restaurer") : tx("Agrandir")} onClick={act((w) => w.toggleMaximize())}>{max ? <Copy size={13} className="-scale-x-100" /> : <Square size={13} />}</button>
+      <button className={`${btn} hover:!bg-red-600 hover:!text-white`} title={tx("Fermer")} onClick={act((w) => w.close())}><X size={16} /></button>
     </div>
   );
 }
@@ -120,8 +121,8 @@ export default function App() {
   const nav = NAV.map(({ group, items }) => ({
     group,
     items: [
-      ...items.filter((n) => n.id !== "amd" || vendor === "amd" || vendor === "nvidia").map((n) => (n.id === "amd" && vendor === "nvidia" ? { ...n, label: "Carte NVIDIA" } : n)),
-      ...(dev && group === "Réglages" ? [{ id: "developer" as PageId, label: "Développeur", icon: <Code2 size={18} /> }] : []),
+      ...items.filter((n) => n.id !== "amd" || vendor === "amd" || vendor === "nvidia").map((n) => (n.id === "amd" && vendor === "nvidia" ? { ...n, label: tx("Carte NVIDIA") } : n)),
+      ...(dev && group === "Réglages" ? [{ id: "developer" as PageId, label: tx("Développeur"), icon: <Code2 size={18} /> }] : []),
     ],
   }));
   const pageLabel = nav.flatMap((g) => g.items).find((n) => n.id === page)?.label ?? "";
@@ -146,7 +147,7 @@ export default function App() {
   return (
     <div className="relative isolate flex h-full flex-col">
     <div id="tint" aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-0" />
-    <TitleBar title={`MY CONTROL CENTER — ${storageRoot ? `Analyse du disque ${storageRoot.replace(/\\$/, "")}` : pageLabel}`} />
+    <TitleBar title={`MY CONTROL CENTER — ${storageRoot ? tx("Analyse du disque {0}", storageRoot.replace(/\\$/, "")) : pageLabel}`} />
     {isTauri && <UpdateBanner />}
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-black/20 backdrop-blur-xl">
@@ -155,11 +156,11 @@ export default function App() {
             <Gauge size={20} className="text-white" />
           </div>
           <div className="leading-tight">
-            <div className="font-display text-[15px] font-bold tracking-wide">MY CONTROL</div>
-            <div className="font-display text-[15px] font-bold tracking-wide text-primary">CENTER</div>
+            <div className="font-display text-[15px] font-bold tracking-wide">{tx("MY CONTROL")}</div>
+            <div className="font-display text-[15px] font-bold tracking-wide text-primary">{tx("CENTER")}</div>
           </div>
         </div>
-        <nav aria-label="Menu principal" className="flex-1 space-y-4 overflow-y-auto px-3 pb-4 pt-1">
+        <nav aria-label={tx("Menu principal")} className="flex-1 space-y-4 overflow-y-auto px-3 pb-4 pt-1">
           {nav.map((g) => (
           <div key={g.group} role="group" aria-label={g.group} className="space-y-0.5">
           <div className="px-3 pb-1 text-xs font-medium text-muted/80">{g.group}</div>
@@ -181,15 +182,15 @@ export default function App() {
         </nav>
         <div className="space-y-2 border-t border-line px-5 py-4 text-xs text-muted">
           {cfg?.general.simulation_mode && (
-            <div className="flex items-center gap-2 rounded-lg bg-secondary/15 px-2 py-1.5 text-violet-300"><FlaskConical size={13} /> Mode simulation</div>
+            <div className="flex items-center gap-2 rounded-lg bg-secondary/15 px-2 py-1.5 text-violet-300"><FlaskConical size={13} />{" "}{tx("Mode simulation")}</div>
           )}
           <div className="flex items-center gap-2">
             <span className={`h-2 w-2 rounded-full ${snap ? "bg-ok" : "bg-white/20"}`} />
-            {snap ? "Surveillance active" : isTauri ? "Démarrage…" : "Aperçu hors application"}
+            {snap ? tx("Surveillance active") : isTauri ? tx("Démarrage…") : tx("Aperçu hors application")}
           </div>
           <div className="flex items-center gap-2">
             <span className={`h-2 w-2 rounded-full ${lhm ? "bg-ok" : "bg-warn"}`} />
-            {lhm ? "LibreHardwareMonitor" : "Capteurs limités"}
+            {lhm ? "LibreHardwareMonitor" : tx("Capteurs limités")}
           </div>
         </div>
       </aside>
@@ -209,7 +210,7 @@ export default function App() {
             }`}
           >
             <span className="flex-1 selectable">{t.text}</span>
-            <button aria-label="Fermer ce message" onClick={() => dismiss(t.id)} className="text-muted hover:text-fg"><X size={14} /></button>
+            <button aria-label={tx("Fermer ce message")} onClick={() => dismiss(t.id)} className="text-muted hover:text-fg"><X size={14} /></button>
           </div>
         ))}
       </div>

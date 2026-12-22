@@ -39,8 +39,8 @@ export function time(ts: number): string {
 /** Color for a temperature value. */
 export function tempColor(t: number | null | undefined, warn = 75, hot = 85): string {
   if (t === null || t === undefined) return "var(--muted)";
-  if (t >= hot) return "#ef4444";
-  if (t >= warn) return "#f59e0b";
+  if (t >= hot) return "var(--danger)";
+  if (t >= warn) return "var(--warn)";
   return "#22c55e";
 }
 

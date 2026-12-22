@@ -10,8 +10,9 @@
   --color-primary: var(--primary);
   --color-secondary: var(--secondary);
   --color-ok: #22c55e;
-  --color-warn: #f59e0b;
-  --color-bad: #ef4444;
+  --color-warn: var(--warn);
+  --color-bad: var(--danger);
+  --color-badtext: color-mix(in srgb, var(--danger) 62%, white);
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
@@ -25,6 +26,8 @@
   --muted: #8a90a2;
   --primary: #ff3b5c;
   --secondary: #7c5cff;
+  --danger: #ff7a1f; /* set from the main colour: lib/colors.ts */
+  --warn: #f2c230;
   --gap: 1rem;
   --glow: 0 0 24px color-mix(in srgb, var(--primary) 25%, transparent);
   color-scheme: dark;
@@ -53,6 +56,9 @@ body.theme-dark {
 
 body.theme-minimal { --glow: none; }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
 body.no-anim *, body.no-anim *::before, body.no-anim *::after {
   transition: none !important;
   animation: none !important;
@@ -91,6 +97,24 @@ input[type="color"] {
   border-radius: 1.1rem;
   backdrop-filter: blur(14px);
 }
+
+/* colour of the selected game behind the page */
+@property --tint { syntax: "<color>"; inherits: false; initial-value: transparent; }
+#tint {
+  background: radial-gradient(1300px 720px at 62% -12%, color-mix(in srgb, var(--tint) 38%, transparent), transparent 72%);
+  transition: opacity .35s ease, --tint .35s ease;
+}
+
+/* a cover travels between the library and the page of its game */
+::view-transition-group(game-cover) { animation-duration: .32s; animation-timing-function: cubic-bezier(.3, 0, .1, 1); z-index: 1; }
+::view-transition-old(game-cover), ::view-transition-new(game-cover) { height: 100%; width: 100%; object-fit: cover; overflow: clip; border-radius: 1rem; animation-duration: .2s; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
+.morphing .fade-in { animation: none; }
+
+.launch-bg { animation: launch-bg .2s ease-out; }
+.launch-cover { animation: launch-cover .35s cubic-bezier(.2, .9, .3, 1); }
+@keyframes launch-bg { from { opacity: 0; } }
+@keyframes launch-cover { from { opacity: 0; transform: scale(.82) translateY(16px); } }
 
 .fade-in { animation: fadeIn 0.25s ease-out; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { Activity, AlertOctagon, ArrowLeft, Bot, Clock, ExternalLink, EyeOff, FolderOpen, Gauge as GaugeIcon, Play, SlidersHorizontal, Star, Trash2, Wrench } from "lucide-react";
 import { Button, Card, Field, Notice, StatusBadge } from "../components/ui";
+import { GameArt } from "../components/GameArt";
+import { launchGame } from "../lib/launch";
+import { useGameTint } from "../lib/tint";
 import { AmdGameOverrides, AMD_META } from "../components/AmdSettings";
 import { call, imgSrc, type AdlxSetting, type AmdSet, type CrashAnalysis, type Game, type GameDetail, type Suggestion } from "../lib/api";
 import { dateTime, duration, num } from "../lib/format";
@@ -41,6 +44,7 @@ export default function GamePage({ g, running, onBack, backLabel = "Mes jeux", o
   const [an, setAn] = useState<CrashAnalysis | null>(null);
   const [fav, setFav] = useState(g.favorite);
   const vendor = useGpuVendor();
+  useGameTint(g);
   if (!cfg) return null;
   const overrides = cfg.games.amd?.[g.id] ?? [];
   const setOverrides = (v: AmdSet[]) => update((c) => { c.games.amd = { ...(c.games.amd ?? {}) }; if (v.length) c.games.amd[g.id] = v; else delete c.games.amd[g.id]; });
@@ -74,8 +78,8 @@ export default function GamePage({ g, running, onBack, backLabel = "Mes jeux", o
         {cover && <img src={cover} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" draggable={false} />}
         <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/80 to-bg/30" />
         <div className="relative flex gap-6 p-6">
-          <div className="hidden w-40 shrink-0 overflow-hidden rounded-2xl border border-white/10 shadow-2xl sm:block">
-            {cover ? <img src={cover} className={`aspect-[2/3] w-full ${g.platform === "Xbox" ? "object-contain p-6" : "object-cover"}`} draggable={false} /> : g.icon ? <img src={imgSrc(g.icon)} className="aspect-[2/3] w-full object-contain p-6" /> : <div className="aspect-[2/3] bg-panel2" />}
+          <div data-cover={g.id} className="hidden w-40 shrink-0 overflow-hidden rounded-2xl border border-white/10 shadow-2xl sm:block">
+            <GameArt g={g} className="aspect-[2/3] w-full" />
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
             <button onClick={onBack} className="mb-3 flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg"><ArrowLeft size={15} />{backLabel}</button>
@@ -87,7 +91,7 @@ export default function GamePage({ g, running, onBack, backLabel = "Mes jeux", o
               {overrides.length > 0 && <StatusBadge status="experimental">Réglages AMD dédiés</StatusBadge>}
             </div>
             <div className="mt-auto flex flex-wrap gap-2 pt-5">
-              <Button kind="primary" icon={<Play size={16} />} busy={busy === "launch"} onClick={() => run("launch", () => call<string>("game_launch", { id: g.id }))}>Jouer</Button>
+              <Button kind="primary" icon={<Play size={16} />} busy={busy === "launch"} disabled={running} onClick={() => run("launch", () => launchGame(g))}>Jouer</Button>
               <Button icon={<Star size={15} className={fav ? "fill-yellow-400 text-yellow-400" : ""} />} onClick={() => { onPatch({ favorite: !fav }); setFav(!fav); }}>{fav ? "Favori" : "Ajouter aux favoris"}</Button>
               <Button icon={<Bot size={15} />} onClick={onRule}>Profil automatique</Button>
               <Button kind="ghost" icon={<FolderOpen size={15} />} onClick={() => call("open_target", { target: g.install_dir })}>Dossier</Button>

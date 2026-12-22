@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { alertColors } from "./colors";
 import { rememberLook } from "./splash";
 import { call, isTauri, type AppConfig, type MiniPoint, type Snapshot, type StaticInfo } from "./api";
 
@@ -47,6 +48,9 @@ export function applyAppearance(c: AppConfig["appearance"]) {
   root.style.setProperty("--panel2", t.panel2);
   root.style.setProperty("--primary", c.primary);
   root.style.setProperty("--secondary", c.secondary);
+  const alerts = alertColors(c.primary);
+  root.style.setProperty("--danger", alerts.danger);
+  root.style.setProperty("--warn", alerts.warn);
   root.style.setProperty("--gap", c.density === "compact" ? "0.6rem" : "1rem");
   root.style.fontSize = `${Math.round(16 * c.scale)}px`;
   body.className = [`theme-${c.theme}`, c.animations ? "" : "no-anim", c.density === "compact" ? "dense" : ""].join(" ");

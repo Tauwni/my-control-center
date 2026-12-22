@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, CheckCircle2, CircleDashed, FlaskConical, Info, Loader2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, FlaskConical, Info, Loader2, TriangleAlert, XCircle } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { NA } from "../lib/format";
 
@@ -42,7 +42,7 @@ export function Button({ children, onClick, kind = "soft", busy, disabled, title
     primary: "bg-primary text-white hover:brightness-110 shadow-[var(--glow)]",
     soft: "bg-panel2 hover:bg-white/10 border border-line",
     ghost: "hover:bg-white/5 text-muted hover:text-fg",
-    danger: "bg-bad/15 text-red-300 hover:bg-bad/25 border border-bad/30",
+    danger: "bg-bad/15 text-badtext hover:bg-bad/25 border border-bad/30",
   };
   return (
     <button
@@ -107,7 +107,7 @@ export function StatusBadge({ status, children }: { status: Avail; children?: Re
     ok: ["bg-ok/15 text-green-300 border-ok/30", <CheckCircle2 size={13} />, "Disponible"],
     partial: ["bg-warn/15 text-amber-300 border-warn/30", <AlertTriangle size={13} />, "Partiel"],
     missing: ["bg-white/5 text-muted border-line", <CircleDashed size={13} />, "Indisponible"],
-    error: ["bg-bad/15 text-red-300 border-bad/30", <XCircle size={13} />, "Erreur"],
+    error: ["bg-bad/15 text-badtext border-bad/30", <XCircle size={13} />, "Erreur"],
     experimental: ["bg-secondary/15 text-violet-300 border-secondary/30", <FlaskConical size={13} />, "Expérimental"],
     off: ["bg-white/5 text-muted border-line", <CircleDashed size={13} />, "Arrêté"],
   };
@@ -124,7 +124,7 @@ export function Notice({ kind = "info", children, title }: { kind?: "info" | "wa
   const map = {
     info: ["border-sky-400/25 bg-sky-400/5 text-sky-200", <Info size={16} />],
     warn: ["border-warn/30 bg-warn/5 text-amber-200", <AlertTriangle size={16} />],
-    error: ["border-bad/30 bg-bad/5 text-red-200", <XCircle size={16} />],
+    error: ["border-bad/30 bg-bad/5 text-badtext", <XCircle size={16} />],
     experimental: ["border-secondary/30 bg-secondary/5 text-violet-200", <FlaskConical size={16} />],
   } as const;
   const [cls, icon] = map[kind];
@@ -163,7 +163,7 @@ export function Gauge({ value, max = 100, label, unit = "%", color = "var(--prim
           </defs>
           <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="8" />
           {frac > 0 && (
-            <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${c * frac} ${c}`} filter={`url(#${fid})`} style={{ transition: "stroke-dasharray .6s ease" }} />
+            <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${c * frac} ${c}`} filter={`url(#${fid})`} style={{ transition: "stroke-dasharray .35s ease" }} />
           )}
         </svg>
         <div className="absolute inset-0 grid place-items-center">
@@ -182,7 +182,7 @@ export function Stat({ label, value, sub, accent }: { label: string; value: Reac
   return (
     <div className="rounded-xl border border-line bg-panel2/60 px-4 py-3">
       <div className="text-[11px] font-medium uppercase tracking-wider text-muted">{label}</div>
-      <div className="mt-1 font-display text-lg font-semibold tabular-nums" style={accent ? { color: accent } : undefined}>{value}</div>
+      <div className="mt-1 font-display text-lg font-semibold tabular-nums" style={accent ? { color: accent } : undefined}>{value}{(accent === "var(--danger)" || accent === "var(--warn)") && <TriangleAlert size={15} className="ml-2 inline -translate-y-px" aria-label={accent === "var(--danger)" ? "Trop élevé" : "Élevé"} />}</div>
       {sub && <div className="text-xs text-muted">{sub}</div>}
     </div>
   );
@@ -192,7 +192,7 @@ export function Bar({ value, max = 100, color = "var(--primary)" }: { value: num
   const f = value === null || value === undefined ? 0 : Math.max(0, Math.min(1, value / max));
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/7">
-      <div className="h-full rounded-full transition-all duration-500" style={{ width: `${f * 100}%`, background: color }} />
+      <div className="h-full w-full origin-left rounded-full transition-transform duration-300" style={{ transform: `scaleX(${f})`, background: color }} />
     </div>
   );
 }
@@ -292,7 +292,7 @@ export function Confirm({ text, onConfirm, children, kind = "danger" }: { text: 
       {children(() => setOpen(true))}
       {open && (
         <Dialog label="Confirmation" width={420} onClose={() => setOpen(false)}>
-            <p className="mb-5 text-sm">{text}</p>
+            <div className="mb-5 flex gap-3 text-sm">{kind === "danger" && <TriangleAlert size={20} className="mt-0.5 shrink-0 text-bad" aria-label="Attention" />}<p>{text}</p></div>
             <div className="flex justify-end gap-2">
               <Button kind="ghost" onClick={() => setOpen(false)}>Annuler</Button>
               <Button kind={kind} onClick={() => { setOpen(false); onConfirm(); }}>Confirmer</Button>

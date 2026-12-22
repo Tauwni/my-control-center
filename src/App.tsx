@@ -22,6 +22,8 @@ import Settings from "./pages/Settings";
 import StorageAnalyzer from "./pages/StorageAnalyzer";
 import Developer from "./pages/Developer";
 import { call } from "./lib/api";
+import { morphCover } from "./lib/motion";
+import { LaunchSequence } from "./components/LaunchSequence";
 import { splashReady } from "./lib/splash";
 import { scroller } from "./lib/memory";
 import { FirstRun } from "./components/Setup";
@@ -92,7 +94,7 @@ export default function App() {
   // each click on the menu opens the page at its start (My games: the library, not the last game page)
   const [visit, setVisit] = useState(0);
   const setPage = (p: PageId) => { setStorageRoot(null); setGameId(null); setPageRaw(p); setVisit((v) => v + 1); const el = scroller(); if (el) el.scrollTop = 0; };
-  const openGame = (id: string) => { setPage("gaming"); setGameId(id); };
+  const openGame = (id: string) => morphCover(id, () => { setPage("gaming"); setGameId(id); });
   const { cfg } = useConfig();
   // any page can open the storage analysis: window.dispatchEvent(new CustomEvent("mcc:storage", { detail: "C:\\" }))
   useEffect(() => {
@@ -134,7 +136,8 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative isolate flex h-full flex-col">
+    <div id="tint" aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-0" />
     <TitleBar title={`MY CONTROL CENTER — ${storageRoot ? `Analyse du disque ${storageRoot.replace(/\\$/, "")}` : pageLabel}`} />
     {isTauri && <UpdateBanner />}
     <div className="flex min-h-0 flex-1">
@@ -184,6 +187,7 @@ export default function App() {
       </aside>
 
       {isTauri && <FirstRun />}
+      <LaunchSequence />
       <main id="page-scroll" className="relative flex-1 overflow-y-auto">
         <div key={page + (storageRoot ?? "")} className="mx-auto max-w-[1500px] px-8 py-7 fade-in">{cfg || !isTauri ? (storageRoot ? <StorageAnalyzer root={storageRoot} onBack={() => setStorageRoot(null)} /> : pages[page]) : null}</div>
       </main>

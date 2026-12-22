@@ -6,6 +6,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { BarChart3, Gamepad2, Layers, Heart, LibraryBig, Plus, RefreshCw, Search, Star } from "lucide-react";
 import { Button, Card, Empty, Field, Modal, PageHeader, Tabs } from "../components/ui";
 import { GameArt, PlayDot } from "../components/GameArt";
+import { launchGame } from "../lib/launch";
+import { morphCover } from "../lib/motion";
 import { useRemembered, useScrollMemory } from "../lib/memory";
 import { call, type Game, type GameExtra } from "../lib/api";
 import { dateTime } from "../lib/format";
@@ -15,7 +17,7 @@ import { useAction, useConfig, useLoad, useToast } from "../lib/store";
 function Cover({ g, running, onOpen, onPlay }: { g: Game; running: boolean; onOpen: () => void; onPlay: () => void }) {
   return (
     <div className="group relative aspect-[2/3] transition duration-200 hover:-translate-y-1">
-      <button onClick={onOpen} title={`Ouvrir la fiche de ${g.name}`} className="relative block h-full w-full overflow-hidden rounded-2xl border border-line bg-panel2 text-left transition group-hover:border-white/30">
+      <button data-cover={g.id} onClick={onOpen} title={`Ouvrir la fiche de ${g.name}`} className="relative block h-full w-full overflow-hidden rounded-2xl border border-line bg-panel2 text-left transition group-hover:border-white/30">
         <GameArt g={g} className="h-full w-full" />
         <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-10 group-focus-within:pr-16 group-hover:pr-16">
           <span className="block truncate text-sm font-semibold">{g.name}</span>
@@ -95,7 +97,7 @@ export default function GamingHub({ openId, onHome }: { openId?: string | null; 
         g={live}
         running={running.has(live.id)}
         backLabel={openId ? "Accueil" : "Mes jeux"}
-        onBack={() => (openId ? onHome?.() : setSel(null))}
+        onBack={() => morphCover(live.id, () => (openId ? onHome?.() : setSel(null)))}
         onPatch={(p) => patch(live.id, p)}
         onRule={() => createRule(live)}
         onRemoved={() => { update((d) => { d.games.manual = d.games.manual.filter((m) => m.id !== live.id); }); setSel(null); refresh(); }}
@@ -144,7 +146,7 @@ export default function GamingHub({ openId, onHome }: { openId?: string | null; 
         <Empty title={loading ? "Recherche des jeux…" : "Aucun jeu"} icon={<Gamepad2 size={32} />} />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4">
-          {list.map((g) => <Cover key={g.id} g={g} running={running.has(g.id)} onOpen={() => setSel(g)} onPlay={() => run(`play:${g.id}`, () => call<string>("game_launch", { id: g.id }))} />)}
+          {list.map((g) => <Cover key={g.id} g={g} running={running.has(g.id)} onOpen={() => morphCover(g.id, () => setSel(g))} onPlay={() => launchGame(g)} />)}
         </div>
       )}
 

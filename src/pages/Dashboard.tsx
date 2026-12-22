@@ -1,4 +1,4 @@
-import { Cpu, ExternalLink, Fan, HardDrive, MemoryStick, Network, Thermometer, Zap } from "lucide-react";
+import { Cpu, ExternalLink, Fan, HardDrive, MemoryStick, Network, Thermometer, TriangleAlert, Zap } from "lucide-react";
 import type { PageId } from "../App";
 import { Bar, Button, Card, Gauge, Notice, Spark, Stat, StatusBadge, type Avail } from "../components/ui";
 import { call, type ModuleDiag, openStorage } from "../lib/api";
@@ -76,8 +76,8 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
               const used = d.total - d.free;
               return (
                 <button key={d.mount} onClick={() => openStorage(d.mount)} title="Analyser ce disque" className="block w-full rounded-lg p-1.5 text-left transition hover:bg-white/5">
-                  <div className="mb-1 flex justify-between text-sm"><span>{d.mount} <span className="text-muted">{d.name}</span></span><span className="text-muted">{bytes(d.free, 0)} libres</span></div>
-                  <Bar value={used} max={d.total} color={used / d.total > 0.9 ? "#ef4444" : "var(--primary)"} />
+                  <div className="mb-1 flex justify-between text-sm"><span>{d.mount} <span className="text-muted">{d.name}</span></span>{used / d.total > 0.9 ? <span className="flex items-center gap-1.5 text-badtext"><TriangleAlert size={13} />Presque plein : {bytes(d.free, 0)} libres</span> : <span className="text-muted">{bytes(d.free, 0)} libres</span>}</div>
+                  <Bar value={used} max={d.total} color={used / d.total > 0.9 ? "var(--danger)" : "var(--primary)"} />
                 </button>
               );
             })}

@@ -9,7 +9,7 @@ import { useAction, useToast } from "../lib/store";
 export const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
   ok: { label: "OK", cls: "bg-emerald-500/15 text-emerald-300" },
   missing: { label: "Absent", cls: "bg-amber-500/15 text-amber-300" },
-  error: { label: "Erreur", cls: "bg-red-500/15 text-red-300" },
+  error: { label: "Erreur", cls: "bg-bad/15 text-badtext" },
   na: { label: "N/A", cls: "bg-white/5 text-muted" },
 };
 

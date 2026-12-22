@@ -424,6 +424,42 @@ pub fn restore(snap: &[(String, String, i32)]) -> Vec<String> {
     errs
 }
 
+/// Name shown to the user.
+fn label(id: &str) -> &str {
+    match id {
+        "anti_lag" => "Anti-Lag",
+        "chill" => "Radeon Chill",
+        "boost" => "Radeon Boost",
+        "sharpening" => "Netteté de l'image",
+        "rsr" => "Radeon Super Resolution",
+        "afmf" => "Fluid Motion Frames",
+        "frtc" => "Limiteur de FPS",
+        "enhanced_sync" => "Enhanced Sync",
+        "vsync" => "Synchro verticale",
+        _ => id,
+    }
+}
+
+/// Settings whose requested value is not the one the driver reports after the write.
+pub fn differences(asked: &[(String, String, i32)], read: &[(String, String, i32)]) -> Vec<String> {
+    asked
+        .iter()
+        .filter_map(|(id, field, want)| {
+            let got = read.iter().find(|r| &r.0 == id && (&r.1 == field || (r.1 == "mode" && field == "value"))).map(|r| r.2);
+            match got {
+                Some(v) if v == *want => None,
+                Some(_) => Some(label(id).to_string()),
+                None => Some(format!("{} (non pris en charge)", label(id))),
+            }
+        })
+        .fold(Vec::new(), |mut v, s| {
+            if !v.contains(&s) {
+                v.push(s);
+            }
+            v
+        })
+}
+
 /// Apply settings chosen by the user: on/off first, then values. Returns the errors.
 pub fn apply(list: &[(String, String, i32)]) -> Vec<String> {
     restore(list)
@@ -478,4 +514,16 @@ pub fn gpu_metrics() -> Option<GpuMetrics> {
         Ok(r)
     })
     .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn readback_differences() {
+        let r = |a: &str, b: &str, v| (a.to_string(), b.to_string(), v);
+        let asked = [r("frtc", "enabled", 1), r("frtc", "value", 177), r("chill", "enabled", 0), r("vsync", "value", 2)];
+        assert!(differences(&asked, &[r("frtc", "enabled", 1), r("frtc", "value", 177), r("chill", "enabled", 0), r("vsync", "mode", 2)]).is_empty());
+        assert_eq!(differences(&asked, &[r("frtc", "enabled", 0), r("frtc", "value", 177), r("vsync", "mode", 2)]).len(), 2);
+    }
 }

@@ -6,7 +6,7 @@ import type { Snapshot } from "../lib/api";
 import { num } from "../lib/format";
 
 type Level = "ok" | "warn" | "bad" | "none";
-const COLORS: Record<Level, string> = { ok: "#22c55e", warn: "#f59e0b", bad: "#ef4444", none: "#6b7280" };
+const COLORS: Record<Level, string> = { ok: "#22c55e", warn: "var(--warn)", bad: "var(--danger)", none: "#6b7280" };
 const WORDS: Record<Level, string> = { ok: "Tout va bien", warn: "À surveiller", bad: "Trop chaud", none: "Pas de mesure" };
 
 function level(v: number | null | undefined, warn: number, bad: number): Level {
@@ -47,7 +47,7 @@ export function HealthPanel({ snap }: { snap: Snapshot }) {
       <Tile icon={<Cpu size={15} />} title="Processeur" value={num(snap.cpu.temp, 0, "°C")} lv={cpuLv}
         text={cpuLv === "none" ? "Démarrez LibreHardwareMonitor pour lire la température." : cpuLv === "ok" ? "Température normale. Jusqu'à 80 °C en jeu, c'est sans danger." : cpuLv === "warn" ? "Chaud : vérifiez que le ventirad et le boîtier respirent bien." : "Le processeur va ralentir pour se protéger. Nettoyez la poussière, augmentez la ventilation."} />
       <Tile icon={<MonitorCog size={15} />} title="Carte graphique" value={num(snap.gpu.temp, 0, "°C")} lv={gpuLv}
-        text={gpuLv === "none" ? "Pas de température GPU." : gpuLv === "ok" ? "Température normale pour une carte graphique, même en jeu." : gpuLv === "warn" ? "Chaud : une courbe de ventilateur plus agressive aiderait (Cooling)." : "Trop chaud : la carte baisse ses fréquences (moins de FPS)."} />
+        text={gpuLv === "none" ? "Pas de température GPU." : gpuLv === "ok" ? "Température normale pour une carte graphique, même en jeu." : gpuLv === "warn" ? "Chaud : une courbe de ventilateur plus agressive aiderait (page Ventilation)." : "Trop chaud : la carte baisse ses fréquences (moins de FPS)."} />
       <Tile icon={<MonitorCog size={15} />} title="Point le plus chaud du GPU" value={num(snap.gpu.hotspot, 0, "°C")} lv={hotLv}
         text="Le « hotspot » est toujours 10 à 20 °C au-dessus de la température GPU. Les cartes récentes le tolèrent jusqu'à 105-110 °C." />
       <Tile icon={<Fan size={15} />} title="Ventilateurs" value={fans.length ? `${fansOn.length}/${fans.length} actifs` : "—"} lv={fans.length ? "ok" : "none"}

@@ -86,7 +86,7 @@ export function MyThemes({
                   <span className="min-w-0 flex-1 truncate text-sm font-medium" title={t.author ? `par ${t.author}` : undefined}>{t.name}</span>
                   <button className="text-muted hover:text-fg" title="Renommer" onClick={() => { setEditing(t.id); setEditName(t.name); }}><Pencil size={13} /></button>
                   <button className="text-muted hover:text-fg" title="Exporter en fichier" onClick={() => exportTheme(t)}><Download size={13} /></button>
-                  <button className="text-muted hover:text-red-300" title="Supprimer" onClick={() => onDelete(t.id)}><Trash2 size={13} /></button>
+                  <button className="text-muted hover:text-badtext" title="Supprimer" onClick={() => onDelete(t.id)}><Trash2 size={13} /></button>
                 </div>
               )}
             </div>

@@ -197,7 +197,7 @@ export default function Settings() {
                 {(logs ?? []).slice().reverse().map((l, i) => (
                   <div key={i} className="flex gap-3 border-b border-line/40 py-1 selectable">
                     <span className="text-muted">{time(l.ts)}</span>
-                    <span className={l.level === "error" ? "text-red-400" : l.level === "warn" ? "text-amber-300" : "text-sky-300"}>{l.level}</span>
+                    <span className={l.level === "error" ? "text-badtext" : l.level === "warn" ? "text-amber-300" : "text-sky-300"}>{l.level}</span>
                     <span className="text-muted">{l.module}</span>
                     <span>{l.message}</span>
                   </div>

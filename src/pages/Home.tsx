@@ -8,6 +8,8 @@ import type { PageId } from "../App";
 import { call, imgSrc, type Game, type GameDetail, type GameExtra } from "../lib/api";
 import { duration, num } from "../lib/format";
 import { playedGames, when } from "../lib/home";
+import { launchGame } from "../lib/launch";
+import { useGameTint } from "../lib/tint";
 import { splashReady } from "../lib/splash";
 import { useAction, useConfig, useLoad } from "../lib/store";
 
@@ -18,13 +20,14 @@ export default function Home({ go, openGame }: { go: (p: PageId) => void; openGa
   const [extra] = useLoad(() => call<GameExtra>("games_extra"), [], 5000);
   const played = playedGames(games ?? [], extra);
   const last = played[0];
+  useGameTint(last?.game);
   const [detail] = useLoad(() => (last ? call<GameDetail>("game_detail", { id: last.game.id }) : Promise.resolve(null)), [last?.game.id]);
   const ready = !!games && !!extra;
   useEffect(() => { if (ready) splashReady("games"); }, [ready]);
   if (!games || !extra) return <p className="text-sm text-muted">Chargement de vos jeux…</p>;
 
   const running = new Set(extra.running);
-  const play = (g: Game) => run(`play:${g.id}`, () => call<string>("game_launch", { id: g.id }));
+  const play = (g: Game) => run(`play:${g.id}`, () => launchGame(g));
   const setFav = (g: Game) =>
     call("game_update", { id: g.id, favorite: !g.favorite, category: null, hidden: null }).then(() => {
       update((d) => { d.games.favorites = d.games.favorites.filter((x) => x !== g.id); if (!g.favorite) d.games.favorites.push(g.id); });
@@ -45,7 +48,7 @@ export default function Home({ go, openGame }: { go: (p: PageId) => void; openGa
           <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/80 to-bg/10" />
           <div className="absolute inset-0 bg-gradient-to-t from-bg/80 to-transparent" />
           <div className="relative flex items-end gap-7 p-6">
-            <button onClick={() => openGame(last.game.id)} title={`Ouvrir la fiche de ${last.game.name}`} className="w-36 shrink-0 overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
+            <button data-cover={last.game.id} onClick={() => openGame(last.game.id)} title={`Ouvrir la fiche de ${last.game.name}`} className="w-36 shrink-0 overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
               <GameArt g={last.game} className="aspect-[2/3] w-full" />
             </button>
             <div className="min-w-0 pb-1">

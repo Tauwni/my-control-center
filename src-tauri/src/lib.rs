@@ -98,13 +98,19 @@ impl AppState {
         });
         let before = adlx::snapshot(&ids);
         let list: Vec<(String, String, i32)> = sets.iter().map(|s| (s.id.clone(), s.field.clone(), s.value)).collect();
-        let errs = adlx::apply(&list);
+        let mut errs = adlx::apply(&list);
+        if errs.is_empty() {
+            // "applied" only if the driver now reports the requested values
+            errs = adlx::differences(&list, &adlx::snapshot(&ids));
+        }
         self.amd_restore.lock().unwrap().insert(game_id.into(), before);
         save_pending_amd(&self.amd_restore.lock().unwrap());
         if errs.is_empty() {
             logger::info("amd", format!("{name} : réglages AMD du jeu appliqués"));
+            self.emit("game_amd", &serde_json::json!({"id": game_id, "ok": true, "text": "Réglages AMD appliqués"}));
         } else {
             logger::warn("amd", format!("{name} : réglages AMD partiellement appliqués ({})", errs.join(", ")));
+            self.emit("game_amd", &serde_json::json!({"id": game_id, "ok": false, "text": format!("Réglages AMD refusés par le pilote : {}", errs.join(", "))}));
         }
     }
 
@@ -988,16 +994,16 @@ async fn game_launch(st: Shared<'_>, id: String) -> Result<String, String> {
     let st = st.inner().clone();
     blocking(move || {
         let g = st.games.lock().unwrap().iter().find(|g| g.id == id).cloned().ok_or("Jeu introuvable")?;
-        let _ = st.with_db(|c| {
-            stats::record_launch(c, &g.id, &g.name);
-            Ok(())
-        });
         if let Some(s) = simulated(&st, &format!("lancement {}", g.name)) {
             return Ok(s);
         }
         games::launch(&g)?;
+        let _ = st.with_db(|c| {
+            stats::record_launch(c, &g.id, &g.name);
+            Ok(())
+        });
         logger::info("games", format!("Lancement : {} ({})", g.name, g.platform));
-        Ok(if g.direct_launch { format!("{} lancé", g.name) } else { format!("Lanceur {} ouvert", g.platform) })
+        Ok(if g.direct_launch { "Programme du jeu démarré".to_string() } else { format!("Demande envoyée à {}", g.platform) })
     })
     .await
 }

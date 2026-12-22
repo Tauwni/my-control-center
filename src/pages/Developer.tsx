@@ -42,7 +42,7 @@ export default function Developer() {
         ))}
         <label className="ml-3 flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} />Seulement les rapports ouverts</label>
       </div>
-      {err && <p className="mb-3 text-sm text-red-300">{String(err)}</p>}
+      {err && <p className="mb-3 text-sm text-badtext">{String(err)}</p>}
       {!rows.length ? (
         <Card><Empty title="Aucun rapport pour l'instant" icon={<Code2 size={30} />}><p className="text-sm">Les rapports apparaissent ici quand quelqu'un utilise Paramètres &gt; Diagnostics &gt; « Créer un rapport » puis le publie sur GitHub.</p></Empty></Card>
       ) : (
@@ -57,7 +57,7 @@ export default function Developer() {
                     <div className="flex h-2 overflow-hidden rounded-full bg-white/5">
                       <div className="bg-emerald-500" style={{ width: `${(e.ok / total) * 100}%` }} />
                       <div className="bg-amber-500" style={{ width: `${(e.missing / total) * 100}%` }} />
-                      <div className="bg-red-500" style={{ width: `${(e.error / total) * 100}%` }} />
+                      <div className="bg-bad" style={{ width: `${(e.error / total) * 100}%` }} />
                     </div>
                     <span className="text-xs text-muted tabular-nums">{e.ok} ok · {e.missing} absent · {e.error} erreur</span>
                   </div>

@@ -49,10 +49,10 @@ function ConsoleTab() {
       </Card>
       <Card className="col-span-12 xl:col-span-5" title="Ce qui est possible depuis le PC" icon={<Gamepad size={16} />}>
         <ul className="space-y-2 text-sm">
-          <li className="flex gap-2"><StatusBadge status="ok">Oui</StatusBadge> État allumée / mode repos, nom, version système</li>
-          <li className="flex gap-2"><StatusBadge status="ok">Oui</StatusBadge> Jouer via le client officiel PS Remote Play</li>
-          <li className="flex gap-2"><StatusBadge status="ok">Oui</StatusBadge> Détection de la manette DualSense (USB / Bluetooth)</li>
-          <li className="flex gap-2"><StatusBadge status="missing">Non</StatusBadge> Réveil, lancement de jeux, contrôle de la console : demande une connexion au compte PSN et le protocole privé de Sony</li>
+          <li className="flex items-start gap-2"><StatusBadge status="ok">Oui</StatusBadge> État allumée / mode repos, nom, version système</li>
+          <li className="flex items-start gap-2"><StatusBadge status="ok">Oui</StatusBadge> Jouer via le client officiel PS Remote Play</li>
+          <li className="flex items-start gap-2"><StatusBadge status="ok">Oui</StatusBadge> Détection de la manette DualSense (USB / Bluetooth)</li>
+          <li className="flex items-start gap-2"><StatusBadge status="missing">Non</StatusBadge> Réveil, lancement de jeux, contrôle de la console : demande une connexion au compte PSN et le protocole privé de Sony</li>
         </ul>
         <div className="mt-4"><Field label="IP de la PS5 (latence, banc de test)"><input type="text" value={cfg?.remote_play.ps5_ip ?? ""} onChange={(e) => update((d) => { d.remote_play.ps5_ip = e.target.value.trim(); })} placeholder="192.168.1.x" /></Field></div>
       </Card>

@@ -136,7 +136,7 @@ export default function AmdCenter() {
               )}
             </div>
           )}
-          {snap && !snap.lhm_ok && <div className="mt-3"><StatusBadge status="partial">Températures et puissance GPU : LibreHardwareMonitor requis</StatusBadge></div>}
+          {snap && !snap.lhm_ok && <div className="mt-3"><StatusBadge status="partial">LibreHardwareMonitor requis</StatusBadge></div>}
         </Card>
       </div>
     </>

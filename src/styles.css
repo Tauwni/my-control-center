@@ -58,7 +58,11 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after {
   animation: none !important;
 }
 
-input, select, textarea, button { font: inherit; color: inherit; }
+/* In the base layer: outside any layer it would beat every Tailwind utility (text-sm, text-muted…). */
+@layer base {
+  input, select, textarea, button { font: inherit; color: inherit; }
+  input, select, textarea { font-size: 0.875rem; line-height: 1.25rem; }
+}
 input[type="text"], input[type="number"], select, textarea {
   background: var(--panel2);
   border: 1px solid var(--border);

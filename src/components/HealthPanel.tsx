@@ -34,7 +34,8 @@ export function HealthPanel({ snap }: { snap: Snapshot }) {
   const vramPct = snap.gpu.vram_used_mb != null && snap.gpu.vram_total_mb ? (snap.gpu.vram_used_mb / snap.gpu.vram_total_mb) * 100 : null;
   const vramLv = level(vramPct, 85, 97);
   const ramLv = level(snap.ram.percent, 85, 95);
-  const diskTemps = snap.sensors.filter((s) => s.hw_kind === "storage" && s.group === "Temperatures" && s.value != null);
+  // LHM also lists the drive's own limits ("Critical Temperature" = 94 °C): they are not measurements
+  const diskTemps = snap.sensors.filter((s) => s.hw_kind === "storage" && s.group === "Temperatures" && s.value != null && !/warning|critical|limit|threshold/i.test(s.name));
   const diskMax = diskTemps.length ? Math.max(...diskTemps.map((s) => s.value!)) : null;
   const diskLv = level(diskMax, 60, 70);
   const fans = snap.fans.filter((f) => f.value != null);

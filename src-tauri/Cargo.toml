@@ -1,6 +1,6 @@
 [package]
 name = "my-control-center"
-version = "0.3.2"
+version = "0.4.0"
 description = "MY CONTROL CENTER - PC gaming hub"
 edition = "2021"
 

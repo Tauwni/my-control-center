@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import GamePage from "./GamePage";
 import GamePerformance from "./GamePerformance";
 import OverlaySettings from "./OverlaySettings";
@@ -40,7 +40,7 @@ function Cover({ g, running, onClick }: { g: Game; running: boolean; onClick: ()
   );
 }
 
-export default function GamingHub() {
+export default function GamingHub({ openId }: { openId?: string | null }) {
   const { cfg, update } = useConfig();
   const { push } = useToast();
   const { run } = useAction();
@@ -52,6 +52,12 @@ export default function GamingHub() {
   const [sort, setSort] = useState<"name" | "recent" | "time">("name");
   const [sel, setSel] = useState<Game | null>(null);
   const [tab, setTab] = useState<"library" | "perf" | "overlay">("library");
+  // asked by another page (home): open this game as soon as the list is there
+  useEffect(() => {
+    const g = openId ? games?.find((x) => x.id === openId) : null;
+    if (g) setSel(g);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, games !== null]);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", exe: "", args: "", cover: "", category: "" });
 

@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, Image, LayoutDashboard, Minus, Monitor, Palette, Settings as SettingsIcon, Square, X, Zap,
+  Activity, Bot, Copy, Cpu, Fan, FlaskConical, Gamepad2, Gauge, House, Image, LayoutDashboard, Minus, Monitor, Palette, Settings as SettingsIcon, Square, X, Zap,
   Code2,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useConfig, useGpuVendor, useLive, useToast } from "./lib/store";
 import NvidiaCenter from "./pages/NvidiaCenter";
 import { isTauri } from "./lib/api";
+import Home from "./pages/Home";
 import Dashboard from "./pages/Dashboard";
 import Hardware from "./pages/Hardware";
 import Cooling from "./pages/Cooling";
@@ -25,9 +26,10 @@ import { call } from "./lib/api";
 import { FirstRun } from "./components/Setup";
 import { UpdateBanner } from "./components/Updates";
 
-export type PageId = "dashboard" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "settings" | "developer";
+export type PageId = "home" | "dashboard" | "hardware" | "cooling" | "rgb" | "gaming" | "amd" | "wallpaper" | "windows" | "playstation" | "automation" | "stats" | "settings" | "developer";
 
 const NAV: { id: PageId; label: string; icon: ReactNode }[] = [
+  { id: "home", label: "Accueil", icon: <House size={18} /> },
   { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={18} /> },
   { id: "hardware", label: "Hardware", icon: <Cpu size={18} /> },
   { id: "cooling", label: "Cooling", icon: <Fan size={18} /> },
@@ -75,9 +77,11 @@ function TitleBar({ title }: { title: string }) {
 }
 
 export default function App() {
-  const [page, setPageRaw] = useState<PageId>("dashboard");
+  const [page, setPageRaw] = useState<PageId>("home");
+  const [gameId, setGameId] = useState<string | null>(null);
   const [storageRoot, setStorageRoot] = useState<string | null>(null);
-  const setPage = (p: PageId) => { setStorageRoot(null); setPageRaw(p); };
+  const setPage = (p: PageId) => { setStorageRoot(null); setGameId(null); setPageRaw(p); };
+  const openGame = (id: string) => { setPage("gaming"); setGameId(id); };
   const { cfg } = useConfig();
   // any page can open the storage analysis: window.dispatchEvent(new CustomEvent("mcc:storage", { detail: "C:\\" }))
   useEffect(() => {
@@ -98,11 +102,12 @@ export default function App() {
   ];
 
   const pages: Record<PageId, ReactNode> = {
+    home: <Home go={setPage} openGame={openGame} />,
     dashboard: <Dashboard go={setPage} />,
     hardware: <Hardware />,
     cooling: <Cooling />,
     rgb: <RgbStudio />,
-    gaming: <GamingHub />,
+    gaming: <GamingHub openId={gameId} />,
     amd: vendor === "nvidia" ? <NvidiaCenter /> : <AmdCenter />,
     wallpaper: <WallpaperStudio />,
     windows: <WindowsManager />,

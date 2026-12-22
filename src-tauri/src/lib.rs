@@ -990,7 +990,7 @@ async fn game_update(st: Shared<'_>, id: String, favorite: Option<bool>, categor
             c.games.favorites.push(id.clone());
         }
     }
-    if let Some(cat) = category {
+    if let Some(cat) = category.clone() {
         if cat.is_empty() {
             c.games.categories.remove(&id);
         } else {
@@ -1004,11 +1004,15 @@ async fn game_update(st: Shared<'_>, id: String, favorite: Option<bool>, categor
         }
     }
     config::save(&c)?;
-    let g = c.games.clone();
     drop(c);
-    for game in st.games.lock().unwrap().iter_mut() {
-        game.favorite = g.favorites.contains(&game.id);
-        game.category = g.categories.get(&game.id).cloned().unwrap_or_default();
+    // only this game: the others keep the category found by the scan ("Application" = never counted as a game)
+    if let Some(game) = st.games.lock().unwrap().iter_mut().find(|g| g.id == id) {
+        if let Some(f) = favorite {
+            game.favorite = f;
+        }
+        if let Some(cat) = category {
+            game.category = cat;
+        }
     }
     Ok(())
 }

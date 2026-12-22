@@ -475,7 +475,7 @@ pub struct ManualGame {
     pub category: String,
 }
 
-#[derive(Clone, Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GamesCfg {
     pub manual: Vec<ManualGame>,
@@ -485,6 +485,23 @@ pub struct GamesCfg {
     pub categories: std::collections::HashMap<String, String>,
     /// game id -> AMD settings applied while the game runs (restored when it closes)
     pub amd: std::collections::HashMap<String, Vec<AmdSet>>,
+    /// proposed driver settings: "off", "suggest" (shown only) or "auto" (applied while the game runs)
+    pub profile_mode: String,
+    /// game id -> "competitive", "solo" or "" (told by the user; missing = guessed from the name)
+    pub kinds: std::collections::HashMap<String, String>,
+}
+impl Default for GamesCfg {
+    fn default() -> Self {
+        Self {
+            manual: vec![],
+            favorites: vec![],
+            hidden: vec![],
+            categories: Default::default(),
+            amd: Default::default(),
+            profile_mode: "suggest".into(),
+            kinds: Default::default(),
+        }
+    }
 }
 
 /// One AMD (ADLX) setting: id = anti_lag, chill, boost, sharpening, rsr, afmf, frtc,

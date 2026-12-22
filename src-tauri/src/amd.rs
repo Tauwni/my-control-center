@@ -5,9 +5,11 @@
 //! - Feature availability for the detected GPU, from AMD's published support lists.
 //! - Profiles that change only documented Windows settings (power plan, Game Mode,
 //!   per-app GPU preference) + an Adrenalin checklist with a shortcut to open it.
-//! What is NOT done: toggling Anti-Lag / Chill / Boost / AFMF / RSR. AMD exposes those
-//! through the ADLX SDK (C++); Adrenalin's own registry keys are undocumented and are
-//! never written by this app.
+//! Anti-Lag, Chill, Boost, AFMF, RSR, sharpening, FPS limit and sync are read and written elsewhere:
+//! - adlx.rs: AMD's official ADLX library (the driver itself, no registry key).
+//! - gfx.rs: settings applied while a game runs, checked by reading them back, then restored.
+//! - profiles.rs: which settings suit which game, and why.
+//! Adrenalin's own registry keys are undocumented and are never written by this app.
 
 use serde::Serialize;
 use std::path::Path;

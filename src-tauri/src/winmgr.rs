@@ -263,6 +263,37 @@ pub struct Display {
     pub primary: bool,
 }
 
+/// Refresh rate of the screen showing this game, when its window is in front.
+/// Only the path of the process is read (same as the Task Manager): the game is not touched.
+pub fn foreground_hz(g: &crate::games::Game) -> Option<u32> {
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::System::Threading::*;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        let w = GetForegroundWindow();
+        let mut pid = 0;
+        GetWindowThreadProcessId(w, Some(&mut pid));
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut buf, mut n) = ([0u16; 1024], 1024u32);
+        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n).is_ok();
+        let _ = CloseHandle(h);
+        let path = ok.then(|| String::from_utf16_lossy(&buf[..n as usize]).to_lowercase())?;
+        let name = path.rsplit('\\').next().unwrap_or("").to_string();
+        if crate::games::running(std::slice::from_ref(g), &[(name, path)]).is_empty() {
+            return None;
+        }
+        let mut mi = MONITORINFOEXW::default();
+        mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut mi.monitorInfo).as_bool() {
+            return None;
+        }
+        let mut dm = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+        EnumDisplaySettingsW(PCWSTR(mi.szDevice.as_ptr()), ENUM_CURRENT_SETTINGS, &mut dm).as_bool().then_some(dm.dmDisplayFrequency).filter(|h| *h > 1)
+    }
+}
+
 pub fn displays() -> Vec<Display> {
     use windows::core::PCWSTR;
     use windows::Win32::Graphics::Gdi::*;

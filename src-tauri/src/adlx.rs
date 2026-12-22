@@ -356,74 +356,6 @@ pub fn current_fps() -> Option<i32> {
     .ok()
 }
 
-/// Values of the given settings, to put them back later: (id, field, value).
-pub fn snapshot(ids: &[String]) -> Vec<(String, String, i32)> {
-    let mut out = vec![];
-    for id in ids {
-        if let Ok(s) = get(id) {
-            if !s.supported {
-                continue;
-            }
-            if id == "vsync" {
-                if let Some(v) = s.value {
-                    out.push((id.clone(), "mode".into(), v));
-                }
-                continue;
-            }
-            out.push((id.clone(), "enabled".into(), s.enabled as i32));
-            if let Some(v) = s.value {
-                out.push((id.clone(), "value".into(), v));
-            }
-            if let Some(v) = s.value2 {
-                out.push((id.clone(), "value2".into(), v));
-            }
-        }
-    }
-    out
-}
-
-/// Put back a snapshot (values first, then on/off state).
-/// The driver only accepts values while the feature is on: features that were on are switched
-/// on first and get their values; features that were off are simply switched off (their
-/// values are kept when the driver allows it).
-pub fn restore(snap: &[(String, String, i32)]) -> Vec<String> {
-    let mut errs = vec![];
-    let mut ids: Vec<&String> = vec![];
-    for (id, _, _) in snap {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-    }
-    for id in ids {
-        let rows: Vec<&(String, String, i32)> = snap.iter().filter(|s| &s.0 == id).collect();
-        if let Some(m) = rows.iter().find(|s| s.1 == "mode") {
-            if let Err(e) = set_vsync_mode(m.2) {
-                errs.push(e);
-            }
-            continue;
-        }
-        let on = rows.iter().find(|s| s.1 == "enabled").map(|s| s.2 != 0).unwrap_or(false);
-        if on {
-            if let Err(e) = set(id, "enabled", 1) {
-                errs.push(e);
-            }
-        }
-        for r in rows.iter().filter(|s| s.1 == "value" || s.1 == "value2") {
-            if let Err(e) = set(id, &r.1, r.2) {
-                if on {
-                    errs.push(e);
-                }
-            }
-        }
-        if !on {
-            if let Err(e) = set(id, "enabled", 0) {
-                errs.push(e);
-            }
-        }
-    }
-    errs
-}
-
 /// Name shown to the user.
 fn label(id: &str) -> &str {
     match id {
@@ -440,29 +372,29 @@ fn label(id: &str) -> &str {
     }
 }
 
-/// Settings whose requested value is not the one the driver reports after the write.
-pub fn differences(asked: &[(String, String, i32)], read: &[(String, String, i32)]) -> Vec<String> {
-    asked
-        .iter()
-        .filter_map(|(id, field, want)| {
-            let got = read.iter().find(|r| &r.0 == id && (&r.1 == field || (r.1 == "mode" && field == "value"))).map(|r| r.2);
-            match got {
-                Some(v) if v == *want => None,
-                Some(_) => Some(label(id).to_string()),
-                None => Some(format!("{} (non pris en charge)", label(id))),
-            }
-        })
-        .fold(Vec::new(), |mut v, s| {
-            if !v.contains(&s) {
-                v.push(s);
-            }
-            v
-        })
-}
+/// The AMD driver, for the per-game settings (gfx.rs).
+pub struct AmdDriver;
 
-/// Apply settings chosen by the user: on/off first, then values. Returns the errors.
-pub fn apply(list: &[(String, String, i32)]) -> Vec<String> {
-    restore(list)
+impl crate::gfx::Driver for AmdDriver {
+    fn read(&self) -> Vec<crate::gfx::Row> {
+        let mut out = vec![];
+        for s in status().settings.iter().filter(|s| s.supported) {
+            if s.id == "vsync" {
+                out.extend(s.value.map(|v| (s.id.clone(), "mode".to_string(), v)));
+                continue;
+            }
+            out.push((s.id.clone(), "enabled".to_string(), s.enabled as i32));
+            out.extend(s.value.map(|v| (s.id.clone(), "value".to_string(), v)));
+            out.extend(s.value2.map(|v| (s.id.clone(), "value2".to_string(), v)));
+        }
+        out
+    }
+    fn write(&self, id: &str, field: &str, value: i32) -> Result<(), String> {
+        if field == "mode" { set_vsync_mode(value) } else { set(id, field, value) }
+    }
+    fn label(&self, id: &str) -> String {
+        label(id).into()
+    }
 }
 
 pub fn set_vsync_mode(mode: i32) -> Result<(), String> {
@@ -514,16 +446,4 @@ pub fn gpu_metrics() -> Option<GpuMetrics> {
         Ok(r)
     })
     .ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn readback_differences() {
-        let r = |a: &str, b: &str, v| (a.to_string(), b.to_string(), v);
-        let asked = [r("frtc", "enabled", 1), r("frtc", "value", 177), r("chill", "enabled", 0), r("vsync", "value", 2)];
-        assert!(differences(&asked, &[r("frtc", "enabled", 1), r("frtc", "value", 177), r("chill", "enabled", 0), r("vsync", "mode", 2)]).is_empty());
-        assert_eq!(differences(&asked, &[r("frtc", "enabled", 0), r("frtc", "value", 177), r("vsync", "mode", 2)]).len(), 2);
-    }
 }

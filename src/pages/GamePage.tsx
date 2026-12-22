@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Activity, AlertOctagon, ArrowLeft, Bot, Clock, ExternalLink, EyeOff, FolderOpen, Gauge as GaugeIcon, Play, SlidersHorizontal, Star, Trash2, Wrench } from "lucide-react";
 import { Button, Card, Field, Notice, StatusBadge } from "../components/ui";
 import { BeforeAfter } from "../components/BeforeAfter";
+import { GameProfile } from "../components/GameProfile";
 import { GameArt } from "../components/GameArt";
 import { launchGame } from "../lib/launch";
 import { useGameTint } from "../lib/tint";
@@ -116,6 +117,7 @@ export default function GamePage({ g, running, onBack, backLabel = "Mes jeux", o
       </div>
 
       <div className="grid grid-cols-12 gap-[var(--gap)]">
+        {vendor === "amd" && <GameProfile id={g.id} sets={overrides} onUse={(s) => setOverrides([...overrides.filter((o) => !s.some((x) => x.id === o.id)), ...s])} />}
         {vendor === "amd" ? (
           <Card className="col-span-12 2xl:col-span-7" title="Réglages AMD pour ce jeu" icon={<SlidersHorizontal size={16} />}>
             <p className="mb-3 text-xs text-muted">« Global » = ne touche à rien. Le reste est appliqué quand le jeu démarre ; vos réglages habituels reviennent quand il se ferme.</p>

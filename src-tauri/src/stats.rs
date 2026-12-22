@@ -52,6 +52,40 @@ pub fn session_windows(c: &Connection, game_id: &str, since: i64) -> Vec<(i64, i
     st.query_map(params![game_id, since, now], |r| Ok((r.get(0)?, r.get(1)?))).map(|r| r.flatten().collect()).unwrap_or_default()
 }
 
+/// AMD settings in force at the start of a session.
+pub fn set_session_amd(c: &Connection, session: i64, sig: Option<&str>) {
+    let _ = c.execute("UPDATE sessions SET amd = ?2 WHERE id = ?1", params![session, sig]);
+}
+
+/// At the end: other settings than at the start = unknown.
+pub fn check_session_amd(c: &Connection, session: i64, sig: Option<&str>) {
+    let _ = c.execute("UPDATE sessions SET amd = NULL WHERE id = ?1 AND amd IS NOT ?2", params![session, sig]);
+}
+
+pub fn set_session_hz(c: &Connection, session: i64, hz: u32) {
+    let _ = c.execute("UPDATE sessions SET hz = ?2 WHERE id = ?1", params![session, hz]);
+}
+
+/// Refresh rate of the screen this game was last seen on.
+pub fn game_hz(c: &Connection, game_id: &str) -> Option<u32> {
+    c.query_row("SELECT hz FROM sessions WHERE game_id = ?1 AND hz > 0 ORDER BY start DESC LIMIT 1", [game_id], |r| r.get(0)).ok()
+}
+
+/// Average FPS of the last sessions played without limiter nor added images (10 minutes of measurements at least):
+/// a session already limited would say the limit is not needed.
+pub fn free_fps(c: &Connection, game_id: &str) -> Option<f64> {
+    let mut st = c
+        .prepare(
+            "SELECT avg_fps, fps_n FROM sessions WHERE game_id = ?1 AND avg_fps > 0 AND fps_n > 0
+               AND COALESCE(amd, '') NOT LIKE '%\"frtc.enabled\":1%' AND COALESCE(amd, '') NOT LIKE '%\"chill.enabled\":1%' AND COALESCE(amd, '') NOT LIKE '%\"afmf.enabled\":1%'
+             ORDER BY start DESC LIMIT 10",
+        )
+        .ok()?;
+    let v: Vec<(f64, i64)> = st.query_map([game_id], |r| Ok((r.get(0)?, r.get(1)?))).ok()?.flatten().collect();
+    let n: i64 = v.iter().map(|x| x.1).sum();
+    (n >= 200).then(|| v.iter().map(|x| x.0 * x.1 as f64).sum::<f64>() / n as f64)
+}
+
 pub fn mark_crashed(c: &Connection, session: i64) {
     let _ = c.execute("UPDATE sessions SET crashed = 1 WHERE id = ?1", params![session]);
 }
@@ -453,6 +487,8 @@ pub struct GameAgg {
     pub max_cpu_temp: Option<f64>,
     pub max_vram: Option<f64>,
     pub crashes: i64,
+    /// screen the game was last seen on
+    pub hz: Option<u32>,
 }
 
 #[derive(Serialize, Default)]
@@ -498,6 +534,7 @@ pub fn games_overview(c: &Connection, since: i64) -> Result<GamesOverview, Strin
         .filter_map(|r| r.ok())
         .collect();
     for g in games.iter_mut() {
+        g.hz = game_hz(c, &g.game_id);
         let _ = c.query_row(
             "SELECT AVG(f.fps) FROM fps f JOIN sessions s ON s.id = f.session WHERE s.game_id = ?1 AND s.start >= ?2 AND f.fps > 0",
             params![g.game_id, since],

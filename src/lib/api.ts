@@ -51,7 +51,7 @@ export interface AppConfig {
   power: PowerCfg;
   rgb: { host: string; port: number; openrgb_path: string; profiles: RgbProfile[]; active_profile: string; software: RgbSoftwareCfg };
   cooling: { fancontrol_path: string; profiles: FanProfile[]; active_profile: string; safe_config: string };
-  games: { manual: ManualGame[]; favorites: string[]; hidden: string[]; categories: Record<string, string>; amd: Record<string, AmdSet[]> };
+  games: { manual: ManualGame[]; favorites: string[]; hidden: string[]; categories: Record<string, string>; amd: Record<string, AmdSet[]>; profile_mode: string; kinds: Record<string, string> };
   amd: { profiles: AmdProfile[]; active_profile: string };
   wallpaper: { exe_path: string };
   automation: { enabled: boolean; rules: Rule[] };
@@ -145,6 +145,11 @@ export interface ModuleDiag { module: string; status: "ok" | "partial" | "missin
 
 // ---- AMD settings (ADLX) / game page / crash analysis
 export interface AmdSet { id: string; field: string; value: number }
+export interface GameProfileInfo {
+  kind: string; kind_chosen: boolean; hz: number; hz_seen: boolean; fps: number | null;
+  choices: { id: string; sets: AmdSet[]; why: string }[];
+  last: { id: string; label: string; state: "applied" | "refused" | "unsupported" }[];
+}
 export interface AdlxSetting { id: string; supported: boolean; enabled: boolean; value: number | null; value2: number | null; min: number; max: number; step: number; error: string }
 export interface AdlxStatus { available: boolean; error: string; version: string; gpu: string; settings: AdlxSetting[] }
 export interface GameSession { id: number; start: number; end: number | null; avg_fps: number | null; low_fps: number | null; avg_gpu: number | null; max_gpu_temp: number | null; max_hotspot: number | null; max_vram: number | null; crashed: boolean; kwh: number | null; cost: number | null; avg_w: number | null; avg_gpu_temp: number | null; fps_n: number; amd: string | null }
@@ -167,7 +172,7 @@ export const openStorage = (mount: string) => window.dispatchEvent(new CustomEve
 export interface GameAgg {
   game_id: string; name: string; platform: string; total_ms: number; sessions: number; last: number;
   avg_fps: number | null; low_fps: number | null; avg_cpu: number | null; avg_gpu: number | null;
-  max_gpu_temp: number | null; max_hotspot: number | null; max_cpu_temp: number | null; max_vram: number | null; crashes: number;
+  max_gpu_temp: number | null; max_hotspot: number | null; max_cpu_temp: number | null; max_vram: number | null; crashes: number; hz: number | null;
 }
 export interface GamesOverview { games: GameAgg[]; per_day: [string, number][]; total_ms: number; sessions: number }
 

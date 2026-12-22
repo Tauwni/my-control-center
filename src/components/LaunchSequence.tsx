@@ -5,7 +5,6 @@ import { listen } from "@tauri-apps/api/event";
 import { Check, FlaskConical, Loader2, TriangleAlert } from "lucide-react";
 import { isTauri, type Game } from "../lib/api";
 import { LAUNCH, type LaunchNews } from "../lib/launch";
-import { useConfig, useGpuVendor } from "../lib/store";
 import { GameArt } from "./GameArt";
 import { Button } from "./ui";
 
@@ -17,8 +16,6 @@ function Step({ kind, children }: { kind: "ok" | "wait" | "bad" | "sim"; childre
 }
 
 export function LaunchSequence() {
-  const { cfg } = useConfig();
-  const vendor = useGpuVendor();
   const [s, setS] = useState<State | null>(null);
   const hide = useRef<HTMLDivElement>(null);
 
@@ -41,9 +38,8 @@ export function LaunchSequence() {
 
   const open = !!s;
   const simulated = !!s?.sent?.startsWith("[simulation]");
-  const wantsAmd = !!s && vendor === "amd" && !simulated && (cfg?.games.amd?.[s.g.id]?.length ?? 0) > 0;
   const failed = !!s?.error || (!!s?.amd && !s.amd.ok);
-  const done = !!s && !failed && (simulated || (!!s.running && (!wantsAmd || !!s.amd)));
+  const done = !!s && !failed && (simulated || !!s.running);
   const at = s?.at;
   useEffect(() => {
     if (!done) return;
@@ -72,16 +68,15 @@ export function LaunchSequence() {
         <div className="w-[360px]">
           <h2 className="font-display text-3xl font-bold leading-tight">{s.g.name}</h2>
           <ul className="mt-5 space-y-3" aria-live="polite">
+            {s.amd && <Step kind={s.amd.ok ? "ok" : "bad"}>{s.amd.text}</Step>}
             {s.error ? <Step kind="bad"><b>Lancement impossible.</b> {s.error}</Step>
               : simulated ? <Step kind="sim">Mode simulation : le jeu n'a pas été lancé.</Step>
               : s.sent ? <Step kind="ok">{s.sent}</Step>
               : <Step kind="wait">Envoi de la demande…</Step>}
             {s.running && <Step kind="ok">Jeu lancé</Step>}
-            {s.amd && <Step kind={s.amd.ok ? "ok" : "bad"}>{s.amd.text}</Step>}
             {!s.error && !simulated && s.sent && !s.running && (
               <Step kind="wait">{s.slow ? `Le jeu n'est pas encore détecté. ${s.g.direct_launch ? "" : `${s.g.platform} fait peut-être une mise à jour.`}` : "En attente du jeu…"}</Step>
             )}
-            {s.running && wantsAmd && !s.amd && <Step kind="wait">Réglages AMD en cours…</Step>}
           </ul>
           <div ref={hide} className="mt-7"><Button onClick={() => setS(null)}>{failed ? "Fermer" : "Masquer"}</Button></div>
         </div>

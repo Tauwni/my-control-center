@@ -46,7 +46,7 @@ export default function GamePerformance({ known, onOpen }: { known: Set<string>;
   const [ov] = useLoad(() => call<GamesOverview>("games_overview", { days }), [days], 30000);
   const [si] = useLoad(() => call<StaticInfo>("get_static_info"), []);
   const [win] = useLoad(() => call<WinInfo>("win_info"), []);
-  const hz = Math.max(0, ...(win?.displays ?? []).map((d) => d.hz));
+  const hz = win?.displays.find((d) => d.primary)?.hz ?? 0;
   const ctx: Ctx = { vendor: si?.gpu_vendor ?? "", vramMb: si?.gpu_vram_mb ?? null, hz };
   if (!ov) return <p className="text-sm text-muted">Chargement…</p>;
   const top = ov.games[0];
@@ -91,7 +91,7 @@ export default function GamePerformance({ known, onOpen }: { known: Set<string>;
 
           <div className="space-y-3">
             {ov.games.map((g) => {
-              const adv = adviseGame(g, ctx);
+              const adv = adviseGame(g, { ...ctx, hz: g.hz ?? hz });
               return (
                 <div key={g.game_id} className="card p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">

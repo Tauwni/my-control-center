@@ -13,10 +13,13 @@ pub mod diagnostics;
 pub mod energy;
 pub mod cooling;
 pub mod games;
+pub mod gfx;
+pub mod instance;
 pub mod logger;
 pub mod openrgb;
 pub mod overlay;
 pub mod playstation;
+pub mod profiles;
 pub mod remoteplay;
 pub mod rgb;
 pub mod rgbsoft;
@@ -65,8 +68,12 @@ pub struct AppState {
     pub restore: Mutex<HashMap<String, Restore>>,
     pub auto_log: Mutex<VecDeque<AutoEvent>>,
     pub app: Mutex<Option<AppHandle>>,
-    /// AMD settings to put back when a game closes (game id -> previous values)
-    pub amd_restore: Mutex<HashMap<String, Vec<(String, String, i32)>>>,
+    /// driver settings changed for the running games, with the way back
+    pub gfx: Mutex<gfx::Engine>,
+    /// what the driver reported for each game the last time its settings were applied
+    pub gfx_last: Mutex<HashMap<String, Vec<gfx::Outcome>>>,
+    /// games started from the app and not seen running yet
+    pub launching: Mutex<HashMap<String, Instant>>,
 }
 
 impl AppState {
@@ -84,50 +91,109 @@ impl AppState {
         }
     }
 
-    /// Game started: apply its AMD settings (remembering the current ones).
-    pub fn game_amd_start(&self, game_id: &str, name: &str) {
-        let (sets, sim) = {
+    /// What the rules propose for this game, from the driver, the screen and the sessions already measured.
+    pub fn game_proposal(&self, g: &games::Game, screen: &mut (u32, bool)) -> (String, bool, Option<f64>, Vec<profiles::Choice>) {
+        let (chosen, manual) = {
             let c = self.cfg.lock().unwrap();
-            (c.games.amd.get(game_id).cloned().unwrap_or_default(), c.general.simulation_mode)
+            (c.games.kinds.get(&g.id).cloned(), c.games.amd.get(&g.id).cloned().unwrap_or_default())
         };
-        if sets.is_empty() || sim || self.static_info.lock().unwrap().gpu_vendor != "amd" {
+        let vendor = self.static_info.lock().unwrap().gpu_vendor.clone();
+        let kind = chosen.clone().unwrap_or_else(|| profiles::guess_kind(&g.name).to_string());
+        let (hz, fps) = self.with_db(|c| Ok((stats::game_hz(c, &g.id), stats::free_fps(c, &g.id)))).unwrap_or_default();
+        *screen = match hz {
+            Some(h) => (h, true),
+            None => (winmgr::displays().iter().find(|d| d.primary).map(|d| d.hz).unwrap_or(0), false),
+        };
+        let settings = if vendor == "amd" {
+            adlx::status().settings.into_iter().map(|s| profiles::Known { id: s.id, supported: s.supported, enabled: s.enabled, min: s.min, max: s.max }).collect()
+        } else {
+            vec![]
+        };
+        let choices = profiles::propose(&vendor, &profiles::Ctx { kind: kind.clone(), hz: screen.0, fps, settings, manual });
+        (kind, chosen.is_some(), fps, choices)
+    }
+
+    /// Settings to apply while this game runs: the user's choices, plus the proposal in automatic mode.
+    fn game_sets(&self, g: &games::Game) -> Vec<gfx::Row> {
+        let (mut sets, auto) = {
+            let c = self.cfg.lock().unwrap();
+            (c.games.amd.get(&g.id).cloned().unwrap_or_default(), c.games.profile_mode == "auto")
+        };
+        if auto {
+            let (_, _, _, choices) = self.game_proposal(g, &mut (0, false));
+            sets.extend(choices.into_iter().flat_map(|c| c.sets));
+        }
+        sets.into_iter().map(|s| (s.id, s.field, s.value)).collect()
+    }
+
+    /// Apply the AMD settings of a game (before its launch, or as soon as it is seen running) and tell the
+    /// interface what the driver reports afterwards.
+    pub fn game_amd_start(&self, g: &games::Game) {
+        let sim = self.cfg.lock().unwrap().general.simulation_mode;
+        if sim || self.static_info.lock().unwrap().gpu_vendor != "amd" || self.gfx.lock().unwrap().has(&g.id) {
             return;
         }
-        let ids: Vec<String> = sets.iter().map(|s| s.id.clone()).fold(vec![], |mut v, id| {
-            if !v.contains(&id) {
-                v.push(id)
-            }
-            v
-        });
-        let before = adlx::snapshot(&ids);
-        let list: Vec<(String, String, i32)> = sets.iter().map(|s| (s.id.clone(), s.field.clone(), s.value)).collect();
-        let mut errs = adlx::apply(&list);
-        if errs.is_empty() {
-            // "applied" only if the driver now reports the requested values
-            errs = adlx::differences(&list, &adlx::snapshot(&ids));
+        let sets = self.game_sets(g);
+        if sets.is_empty() {
+            return;
         }
-        self.amd_restore.lock().unwrap().insert(game_id.into(), before);
-        save_pending_amd(&self.amd_restore.lock().unwrap());
-        if errs.is_empty() {
-            logger::info("amd", format!("{name} : réglages AMD du jeu appliqués"));
-            self.emit("game_amd", &serde_json::json!({"id": game_id, "ok": true, "text": "Réglages AMD appliqués"}));
+        let r = self.gfx.lock().unwrap().start(&g.id, &sets);
+        let (ok, text) = match &r {
+            Ok(o) => {
+                let names = |st: &str| o.iter().filter(|x| x.state == st).map(|x| x.label.as_str()).collect::<Vec<_>>().join(", ");
+                let (no, never) = (names("refused"), names("unsupported"));
+                let mut t = vec![];
+                if o.iter().any(|x| x.state == "applied") {
+                    t.push(format!("Réglages AMD appliqués : {}", names("applied")));
+                }
+                if !no.is_empty() {
+                    t.push(format!("Refusé par le pilote : {no}"));
+                }
+                if !never.is_empty() {
+                    t.push(format!("Non pris en charge : {never}"));
+                }
+                (no.is_empty() && never.is_empty(), t.join(". "))
+            }
+            Err(e) => (false, format!("Réglages AMD : {e}")),
+        };
+        if ok {
+            logger::info("amd", format!("{} : {text}", g.name));
         } else {
-            logger::warn("amd", format!("{name} : réglages AMD partiellement appliqués ({})", errs.join(", ")));
-            self.emit("game_amd", &serde_json::json!({"id": game_id, "ok": false, "text": format!("Réglages AMD refusés par le pilote : {}", errs.join(", "))}));
+            logger::warn("amd", format!("{} : {text}", g.name));
+        }
+        self.gfx_last.lock().unwrap().insert(g.id.clone(), r.unwrap_or_default());
+        self.emit("game_amd", &serde_json::json!({"id": g.id, "ok": ok, "text": text}));
+    }
+
+    /// Game closed (or never started): put the previous AMD settings back.
+    pub fn game_amd_stop(&self, game_id: &str) {
+        let mut e = self.gfx.lock().unwrap();
+        if !e.has(game_id) {
+            return;
+        }
+        if self.cfg.lock().unwrap().general.simulation_mode {
+            logger::info("simulation", "rétablissement des réglages AMD (fait au retour en mode normal)");
+            return;
+        }
+        let left = e.stop(game_id);
+        if left.is_empty() {
+            logger::info("amd", "Réglages AMD d'avant le jeu rétablis et vérifiés");
+        } else {
+            logger::warn("amd", format!("Pas encore rétabli : {} (nouvel essai au prochain démarrage)", left.join(", ")));
         }
     }
 
-    /// Game closed: put the previous AMD settings back.
-    pub fn game_amd_stop(&self, game_id: &str) {
-        let prev = self.amd_restore.lock().unwrap().remove(game_id);
-        if let Some(prev) = prev {
-            let errs = adlx::restore(&prev);
-            save_pending_amd(&self.amd_restore.lock().unwrap());
-            if errs.is_empty() {
-                logger::info("amd", "Réglages AMD d'avant le jeu rétablis");
-            } else {
-                logger::warn("amd", format!("Rétablissement AMD incomplet : {}", errs.join(", ")));
-            }
+    /// Settings left by a run that ended badly, or by a game still open when the app closes.
+    pub fn gfx_restore_all(&self, why: &str) {
+        let mut e = self.gfx.lock().unwrap();
+        if !e.pending() || self.cfg.lock().unwrap().general.simulation_mode {
+            return;
+        }
+        let left = e.restore_all();
+        if left.is_empty() {
+            logger::info("amd", format!("Réglages AMD rétablis ({why})"));
+        } else {
+            logger::warn("amd", format!("Réglages AMD pas encore rétablis ({why}) : {}", left.join(", ")));
         }
     }
 
@@ -304,6 +370,7 @@ fn monitor_loop(st: Arc<AppState>) {
     let mut last_alert: HashMap<&'static str, Instant> = HashMap::new();
     let mut rp_running = false;
     let mut meter = energy::Meter::default();
+    let mut screens: HashMap<i64, u32> = HashMap::new();
     let mut last_lhm_check = Instant::now() - Duration::from_secs(25);
     loop {
         let t0 = Instant::now();
@@ -384,10 +451,18 @@ fn monitor_loop(st: Arc<AppState>) {
                 let sid = st.with_db(|c| stats::start_session(c, "game", id, &g.name, &g.platform)).unwrap_or(-1);
                 st.running_games.lock().unwrap().insert(id.clone(), sid);
                 logger::info("games", format!("Jeu détecté : {}", g.name));
+                st.launching.lock().unwrap().remove(id);
                 {
                     let s2 = st.clone();
-                    let (gid, gname) = (id.clone(), g.name.clone());
-                    std::thread::spawn(move || s2.game_amd_start(&gid, &gname));
+                    let game = g.clone();
+                    std::thread::spawn(move || {
+                        s2.game_amd_start(&game);
+                        // settings in force during this session, for the before / after comparison
+                        if s2.static_info.lock().unwrap().gpu_vendor == "amd" {
+                            let sig = s2.gfx.lock().unwrap().signature();
+                            let _ = s2.with_db(|c| Ok(stats::set_session_amd(c, sid, sig.as_deref())));
+                        }
+                    });
                 }
                 st.emit("game", &serde_json::json!({"event": "start", "id": id, "name": g.name}));
                 let s2 = st.clone();
@@ -400,6 +475,11 @@ fn monitor_loop(st: Arc<AppState>) {
                     let s2 = st.clone();
                     let (gid, start) = (id.clone(), st.with_db(|c| c.query_row("SELECT start FROM sessions WHERE id=?1", [sid], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())).unwrap_or(0));
                     std::thread::spawn(move || {
+                        if s2.static_info.lock().unwrap().gpu_vendor == "amd" {
+                            // changed during the game: this session says nothing about one setting or the other
+                            let sig = s2.gfx.lock().unwrap().signature();
+                            let _ = s2.with_db(|c| Ok(stats::check_session_amd(c, sid, sig.as_deref())));
+                        }
                         s2.game_amd_stop(&gid);
                         // a crash report written by Windows for this game within the session = crash
                         std::thread::sleep(Duration::from_secs(4));
@@ -418,6 +498,33 @@ fn monitor_loop(st: Arc<AppState>) {
                 let s2 = st.clone();
                 let ev = Event::GameStop(id.clone());
                 std::thread::spawn(move || automation::handle(&s2, ev));
+            }
+            // started from the app but never seen: put its settings back
+            let late: Vec<String> = {
+                let mut l = st.launching.lock().unwrap();
+                let v: Vec<String> = l.iter().filter(|(_, t)| t.elapsed() > LAUNCH_TIMEOUT).map(|(k, _)| k.clone()).collect();
+                v.iter().for_each(|k| {
+                    l.remove(k);
+                });
+                v
+            };
+            for id in late {
+                if st.gfx.lock().unwrap().has(&id) {
+                    let s2 = st.clone();
+                    std::thread::spawn(move || {
+                        s2.game_amd_stop(&id);
+                        s2.emit("toast", &"Le jeu n'a pas démarré : vos réglages AMD habituels sont rétablis.");
+                    });
+                }
+            }
+            // screen of the game (once per session): the window in front belongs to it
+            for (id, sid) in st.running_games.lock().unwrap().clone() {
+                if screens.get(&sid).is_none() {
+                    if let Some(hz) = games.iter().find(|g| g.id == id).and_then(winmgr::foreground_hz) {
+                        screens.insert(sid, hz);
+                        let _ = st.with_db(|c| Ok(stats::set_session_hz(c, sid, hz)));
+                    }
+                }
             }
             // FPS measured by the AMD driver for the running game(s)
             let sessions: Vec<i64> = st.running_games.lock().unwrap().values().copied().collect();
@@ -473,27 +580,8 @@ fn monitor_loop(st: Arc<AppState>) {
     }
 }
 
-fn pending_amd_path() -> std::path::PathBuf {
-    util::app_data_dir().join("amd_restore.json")
-}
-
-fn save_pending_amd(m: &HashMap<String, Vec<(String, String, i32)>>) {
-    if m.is_empty() {
-        let _ = std::fs::remove_file(pending_amd_path());
-    } else {
-        let _ = std::fs::write(pending_amd_path(), serde_json::to_string(m).unwrap_or_default());
-    }
-}
-
-fn restore_pending_amd() {
-    let Ok(s) = std::fs::read_to_string(pending_amd_path()) else { return };
-    let m: HashMap<String, Vec<(String, String, i32)>> = serde_json::from_str(&s).unwrap_or_default();
-    for (_, prev) in m {
-        let errs = adlx::restore(&prev);
-        logger::info("amd", format!("Réglages AMD restés modifiés au dernier arrêt : rétablis{}", if errs.is_empty() { String::new() } else { format!(" (erreurs : {})", errs.join(", ")) }));
-    }
-    let _ = std::fs::remove_file(pending_amd_path());
-}
+/// How long a game started from the app may take before its settings are put back (launcher updating it…).
+const LAUNCH_TIMEOUT: Duration = Duration::from_secs(240);
 
 // ============================================================ commands: general
 
@@ -521,7 +609,12 @@ async fn save_config(st: Shared<'_>, mut cfg: AppConfig) -> Result<(), String> {
     if old_autostart != cfg.general.start_with_windows && simulated(&st, "démarrage avec Windows").is_none() {
         winmgr::set_self_autostart(cfg.general.start_with_windows)?;
     }
-    *st.cfg.lock().unwrap() = cfg;
+    let simulation = cfg.general.simulation_mode;
+    let before = std::mem::replace(&mut *st.cfg.lock().unwrap(), cfg);
+    let left_simulation = before.general.simulation_mode && !simulation;
+    if left_simulation && st.running_games.lock().unwrap().is_empty() {
+        st.gfx_restore_all("retour en mode normal");
+    }
     Ok(())
 }
 
@@ -1008,13 +1101,46 @@ async fn game_launch(st: Shared<'_>, id: String) -> Result<String, String> {
         if let Some(s) = simulated(&st, &format!("lancement {}", g.name)) {
             return Ok(s);
         }
-        games::launch(&g)?;
+        // before the game starts, so that it finds them in place; put back if it never starts
+        st.game_amd_start(&g);
+        if let Err(e) = games::launch(&g) {
+            st.game_amd_stop(&g.id);
+            return Err(e);
+        }
+        st.launching.lock().unwrap().insert(g.id.clone(), Instant::now());
         let _ = st.with_db(|c| {
             stats::record_launch(c, &g.id, &g.name);
             Ok(())
         });
         logger::info("games", format!("Lancement : {} ({})", g.name, g.platform));
         Ok(if g.direct_launch { "Programme du jeu démarré".to_string() } else { format!("Demande envoyée à {}", g.platform) })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct GameProfile {
+    kind: String,
+    /// chosen by the user (false = guessed from the name, or unknown)
+    kind_chosen: bool,
+    hz: u32,
+    /// screen the game was really seen on (false = main screen)
+    hz_seen: bool,
+    fps: Option<f64>,
+    choices: Vec<profiles::Choice>,
+    last: Vec<gfx::Outcome>,
+}
+
+/// Settings proposed for this game (nothing is written).
+#[tauri::command]
+async fn game_profile(st: Shared<'_>, id: String) -> Result<GameProfile, String> {
+    let st = st.inner().clone();
+    blocking(move || {
+        let g = st.games.lock().unwrap().iter().find(|g| g.id == id).cloned().ok_or("Jeu introuvable")?;
+        let mut screen = (0, false);
+        let (kind, kind_chosen, fps, choices) = st.game_proposal(&g, &mut screen);
+        let last = st.gfx_last.lock().unwrap().get(&id).cloned().unwrap_or_default();
+        Ok(GameProfile { kind, kind_chosen, hz: screen.0, hz_seen: screen.1, fps, choices, last })
     })
     .await
 }
@@ -1273,8 +1399,18 @@ async fn adlx_set(st: Shared<'_>, id: String, field: String, value: i32) -> Resu
             return adlx::get(&id);
         }
         adlx::set(&id, &field, value)?;
-        logger::info("amd", format!("Réglage AMD {id}.{field} = {value}"));
-        adlx::get(&id)
+        // the driver may accept the call and keep its own value: only what it reports counts
+        let now = adlx::get(&id)?;
+        let got = match field.as_str() {
+            "enabled" => Some(now.enabled as i32),
+            "value" => now.value,
+            _ => now.value2,
+        };
+        if got != Some(value) && !(id == "vsync" && field == "enabled") {
+            return Err("Refusé par le pilote : le réglage n'a pas changé".into());
+        }
+        logger::info("amd", format!("Réglage AMD {id}.{field} = {value} (vérifié)"));
+        Ok(now)
     })
     .await
 }
@@ -1750,6 +1886,9 @@ async fn power_summary(st: Shared<'_>) -> Result<energy::Summary, String> {
 // ============================================================ entry point
 
 pub fn run() {
+    if !instance::acquire() {
+        return;
+    }
     let cfg = config::load();
     logger::info("app", "Démarrage de MY CONTROL CENTER");
     let db = match stats::open() {
@@ -1781,10 +1920,12 @@ pub fn run() {
         restore: Mutex::new(HashMap::new()),
         auto_log: Mutex::new(VecDeque::new()),
         app: Mutex::new(None),
-        amd_restore: Mutex::new(HashMap::new()),
+        gfx: Mutex::new(gfx::Engine::new(Box::new(adlx::AmdDriver), util::app_data_dir().join("amd_restore.json"))),
+        gfx_last: Mutex::new(HashMap::new()),
+        launching: Mutex::new(HashMap::new()),
     });
     // AMD settings left changed by a previous run (closed while a game was running)
-    restore_pending_amd();
+    state.gfx_restore_all("laissés par le dernier arrêt");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -1810,6 +1951,16 @@ pub fn run() {
             let s2 = state.clone();
             std::thread::spawn(move || monitor_loop(s2));
             overlay::start(state.clone());
+            {
+                let app = app.handle().clone();
+                instance::on_second_start(move || {
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.unminimize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                });
+            }
             if std::env::args().any(|a| a == "--minimized") {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.minimize();
@@ -1823,7 +1974,7 @@ pub fn run() {
             rgb_status, rgb_effect, rgb_stop, rgb_mode, rgb_device_color, rgb_apply_profile, rgb_start_openrgb,
             rgbsoft_status, rgbsoft_stop, rgbsoft_restart, lhm_background_status, lhm_background_set, rgb_restore_original,
             cooling_status, cooling_switch, cooling_apply_profile, cooling_restore_safe,
-            games_list, games_extra, game_launch, game_update, game_add_manual, game_remove_manual,
+            games_list, games_extra, game_launch, game_profile, game_update, game_add_manual, game_remove_manual,
             amd_status, amd_apply_profile, amd_open_adrenalin, amd_measure_fps, adlx_status, adlx_set, adlx_reset_shader_cache, game_detail, game_crash_analysis, storage_scan, storage_cancel, reveal_path, components_status, components_install, setup_done, rp_crashes, games_overview, diag_report, diag_open_issue, diag_issue_text, dev_mode, dev_reports, theme_export, theme_import, nv_status, nv_open_app, storage_state, storage_children, storage_recycle, storage_clean_targets, storage_clean,
             wp_status, wp_control, wp_open, wp_profile,
             win_info, win_set, win_action,
@@ -1837,6 +1988,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 // Relaunch the RGB software we stopped, if the user asked for it.
                 let st = app.state::<Arc<AppState>>().inner().clone();
+                st.gfx_restore_all("fermeture de l'application");
                 let (restart, pending, sim) = {
                     let c = st.cfg.lock().unwrap();
                     (c.rgb.software.restart_on_exit, !c.rgb.software.stopped.is_empty(), c.general.simulation_mode)
